@@ -8,20 +8,56 @@ import { sortSizes } from "@/lib/size";
 import { Badge } from "@/components/ui/Badge";
 import { VariantPicker } from "./VariantPicker";
 import { ImageCarousel } from "@/components/ImageCarousel";
+import { cdnImg } from "@/lib/cdn";
+import { cn } from "@/lib/cn";
 
 export const dynamic = "force-dynamic";
 
 // Cached — repeat visits to the same product skip the DB round-trip entirely.
 // Invalidated instantly on admin edit/delete via revalidateTag("products").
 const getCachedProduct = unstable_cache(
-  (id: string) =>
-    prisma.product.findUnique({
+  async (id: string) => {
+    const product = await prisma.product.findUnique({
       where: { id, isActive: true, deletedAt: null },
       include: {
         images: { orderBy: { sortOrder: "asc" } },
         sizes: { orderBy: { size: "asc" } },
       },
-    }),
+    });
+    if (!product) return null;
+
+    // Other colors of the same design (linked by admin), incl. this one so the
+    // strip keeps a stable order and highlights the current product.
+    const colors = product.variantGroupId
+      ? await prisma.product.findMany({
+          where: {
+            variantGroupId: product.variantGroupId,
+            isActive: true,
+            deletedAt: null,
+          },
+          select: {
+            id: true,
+            sku: true,
+            colorName: true,
+            images: {
+              select: { url: true },
+              orderBy: [{ isMain: "desc" }, { sortOrder: "asc" }],
+              take: 1,
+            },
+          },
+          orderBy: { sku: "asc" },
+        })
+      : [];
+
+    return {
+      ...product,
+      colors: colors.map((c) => ({
+        id: c.id,
+        label: c.colorName || c.sku,
+        image: c.images[0]?.url ?? null,
+      })),
+    };
+  },
   ["product-detail"],
   { revalidate: 300, tags: ["products"] },
 );
@@ -84,7 +120,57 @@ export default async function ProductDetailPage({
         </div>
       </div>
 
-      <VariantPicker product={pickerProduct} />
+      {product.colors.length > 1 && (
+        <div>
+          <p className="mb-2 text-sm font-semibold text-stone-800">
+            Available in {product.colors.length} colors
+            {product.colorName && (
+              <span className="font-normal text-stone-500"> · {product.colorName}</span>
+            )}
+          </p>
+          <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+            {product.colors.map((c) => {
+              const current = c.id === product.id;
+              return (
+                <Link
+                  key={c.id}
+                  href={`/customer/catalog/${c.id}`}
+                  replace
+                  aria-current={current ? "page" : undefined}
+                  className={cn(
+                    "tap-scale flex w-20 shrink-0 flex-col items-center gap-1 rounded-xl border-2 bg-white p-1.5",
+                    current
+                      ? "border-brand-700"
+                      : "border-stone-200 hover:border-brand-400",
+                  )}
+                >
+                  {c.image ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={cdnImg(c.image, 160)}
+                      alt={c.label}
+                      loading="lazy"
+                      className="aspect-square w-full rounded-lg object-cover"
+                    />
+                  ) : (
+                    <div className="aspect-square w-full rounded-lg bg-stone-100" />
+                  )}
+                  <span
+                    className={cn(
+                      "w-full truncate text-center text-[11px] leading-tight",
+                      current ? "font-semibold text-brand-700" : "text-stone-600",
+                    )}
+                  >
+                    {c.label}
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      <VariantPicker key={product.id} product={pickerProduct} />
     </div>
   );
 }

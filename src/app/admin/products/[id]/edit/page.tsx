@@ -31,6 +31,27 @@ export default async function EditProductPage({
 
   if (!product) notFound();
 
+  const siblings = product.variantGroupId
+    ? await prisma.product.findMany({
+        where: {
+          variantGroupId: product.variantGroupId,
+          id: { not: product.id },
+          deletedAt: null,
+        },
+        select: {
+          id: true,
+          sku: true,
+          colorName: true,
+          images: {
+            select: { url: true },
+            orderBy: [{ isMain: "desc" }, { sortOrder: "asc" }],
+            take: 1,
+          },
+        },
+        orderBy: { sku: "asc" },
+      })
+    : [];
+
   const initial = {
     id: product.id,
     name: product.name,
@@ -44,6 +65,14 @@ export default async function EditProductPage({
     sizes: product.sizes.map((s) => ({
       size: s.size,
       stockStatus: s.stockStatus,
+    })),
+    colorName: product.colorName ?? "",
+    variantGroupId: product.variantGroupId,
+    linkedColors: siblings.map((p) => ({
+      id: p.id,
+      sku: p.sku,
+      colorName: p.colorName,
+      image: p.images[0]?.url ?? null,
     })),
   };
 

@@ -296,8 +296,20 @@ export function getCachedProductDetail(id: string) {
         },
       });
       if (!product) return null;
+      const colors = product.variantGroupId
+        ? await prisma.product.findMany({
+            where: {
+              variantGroupId: product.variantGroupId,
+              id: { not: product.id },
+              deletedAt: null,
+            },
+            select: { id: true, sku: true, colorName: true, isActive: true },
+            orderBy: { sku: "asc" },
+          })
+        : [];
       return {
         ...product,
+        colors,
         price: product.price.toString(),
         mrp: product.mrp?.toString() ?? null,
         createdAt: product.createdAt.toISOString(),

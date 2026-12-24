@@ -82,6 +82,10 @@ model Product {
   description String?
   price       Decimal        @db.Decimal(10, 2)
   mrp         Decimal?       @db.Decimal(10, 2)
+  // Color variants: separate products that share a variantGroupId are shown
+  // to customers as color options of each other. colorName labels this one.
+  colorName      String?
+  variantGroupId String?
   categories  Category[]
   images      ProductImage[]
   sizes       ProductSize[]
@@ -89,6 +93,8 @@ model Product {
   deletedAt   DateTime?
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
+
+  @@index([variantGroupId])
 }
 
 model ProductImage {

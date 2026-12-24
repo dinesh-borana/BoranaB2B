@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { after } from "next/server";
+import { randomUUID } from "crypto";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { auth } from "@/lib/auth";
@@ -18,6 +19,8 @@ const productSchema = z.object({
   isActive: z.boolean().default(true),
   price: z.number().positive(),
   mrp: z.number().positive().optional(),
+  colorName: z.string().trim().max(50).optional(),
+  linkedProductIds: z.array(z.string().min(1)).max(50).default([]),
   imageUrls: z.array(z.string().url()).max(5).default([]),
   sizes: z.array(
     z.object({
@@ -35,6 +38,112 @@ async function checkAdmin() {
   return session;
 }
 
+/**
+ * Makes `productId` + `linkedIds` exactly one color group:
+ * - linked products join this product's group (moving out of any other group),
+ * - products that were in this group but are no longer listed leave it,
+ * - any group left with a single member is dissolved.
+ */
+async function syncColorGroup(
+  tx: Prisma.TransactionClient,
+  productId: string,
+  linkedIds: string[],
+) {
+  const self = await tx.product.findUnique({
+    where: { id: productId },
+    select: { variantGroupId: true },
+  });
+  const currentGroup = self?.variantGroupId ?? null;
+
+  const wanted = [...new Set(linkedIds)].filter((id) => id !== productId);
+  const linked = wanted.length
+    ? await tx.product.findMany({
+        where: { id: { in: wanted }, deletedAt: null },
+        select: { id: true, variantGroupId: true },
+      })
+    : [];
+  const memberIds = [productId, ...linked.map((p) => p.id)];
+
+  const touched = new Set<string>();
+  if (currentGroup) touched.add(currentGroup);
+  for (const p of linked) if (p.variantGroupId) touched.add(p.variantGroupId);
+
+  if (currentGroup) {
+    await tx.product.updateMany({
+      where: { variantGroupId: currentGroup, id: { notIn: memberIds } },
+      data: { variantGroupId: null },
+    });
+  }
+
+  if (linked.length) {
+    const groupId = currentGroup ?? randomUUID();
+    await tx.product.updateMany({
+      where: { id: { in: memberIds } },
+      data: { variantGroupId: groupId },
+    });
+  } else if (currentGroup) {
+    await tx.product.update({
+      where: { id: productId },
+      data: { variantGroupId: null },
+    });
+  }
+
+  for (const g of touched) {
+    const count = await tx.product.count({ where: { variantGroupId: g } });
+    if (count === 1) {
+      await tx.product.updateMany({
+        where: { variantGroupId: g },
+        data: { variantGroupId: null },
+      });
+    }
+  }
+}
+
+export type ColorLinkCandidate = {
+  id: string;
+  sku: string;
+  colorName: string | null;
+  image: string | null;
+  variantGroupId: string | null;
+};
+
+/** SKU search used by the "Colors" picker on the product form. */
+export async function searchProductsForColorLink(
+  q: string,
+  excludeId?: string,
+): Promise<ColorLinkCandidate[]> {
+  await checkAdmin();
+  const term = q.trim();
+  if (!term) return [];
+  const rows = await prisma.product.findMany({
+    where: {
+      deletedAt: null,
+      sku: { contains: term, mode: "insensitive" },
+      ...(excludeId ? { id: { not: excludeId } } : {}),
+    },
+    select: {
+      id: true,
+      sku: true,
+      colorName: true,
+      variantGroupId: true,
+      images: {
+        select: { url: true },
+        orderBy: [{ isMain: "desc" }, { sortOrder: "asc" }],
+        take: 1,
+      },
+    },
+    orderBy: { sku: "asc" },
+    take: 10,
+  });
+  return rows.map((r) => ({
+    id: r.id,
+    sku: r.sku,
+    colorName: r.colorName,
+    variantGroupId: r.variantGroupId,
+    image: r.images[0]?.url ?? null,
+  }));
+}
+
 export async function createProduct(formData: FormData): Promise<{ error: string } | void> {
   await checkAdmin();
 
@@ -47,32 +156,37 @@ export async function createProduct(formData: FormData): Promise<{ error: string
 
   let product: { id: string };
   try {
-    product = await prisma.product.create({
-      data: {
-        name: data.name,
-        sku: data.sku,
-        description: data.description,
-        categories: data.categoryIds.length
-          ? { connect: data.categoryIds.map((id) => ({ id })) }
-          : undefined,
-        isActive: data.isActive,
-        price: data.price,
-        mrp: data.mrp ?? null,
-        images: {
-          create: data.imageUrls.map((url, i) => ({
-            url,
-            isMain: i === 0,
-            sortOrder: i,
-          })),
+    product = await prisma.$transaction(async (tx) => {
+      const created = await tx.product.create({
+        data: {
+          name: data.name,
+          sku: data.sku,
+          description: data.description,
+          colorName: data.colorName || null,
+          categories: data.categoryIds.length
+            ? { connect: data.categoryIds.map((id) => ({ id })) }
+            : undefined,
+          isActive: data.isActive,
+          price: data.price,
+          mrp: data.mrp ?? null,
+          images: {
+            create: data.imageUrls.map((url, i) => ({
+              url,
+              isMain: i === 0,
+              sortOrder: i,
+            })),
+          },
+          sizes: {
+            create: data.sizes.map((s) => ({
+              size: s.size,
+              stockStatus: s.stockStatus,
+            })),
+          },
         },
-        sizes: {
-          create: data.sizes.map((s) => ({
-            size: s.size,
-            stockStatus: s.stockStatus,
-          })),
-        },
-      },
-    });
+      });
+      await syncColorGroup(tx, created.id, data.linkedProductIds);
+      return created;
+    }, { timeout: 15000 });
   } catch (err) {
     if (
       err instanceof Prisma.PrismaClientKnownRequestError &&
@@ -115,6 +229,7 @@ export async function updateProduct(productId: string, formData: FormData): Prom
           name: data.name,
           sku: data.sku,
           description: data.description,
+          colorName: data.colorName || null,
           categories: { set: data.categoryIds.map((id) => ({ id })) },
           isActive: data.isActive,
           price: data.price,
@@ -134,7 +249,8 @@ export async function updateProduct(productId: string, formData: FormData): Prom
           },
         },
       });
-    });
+      await syncColorGroup(tx, productId, data.linkedProductIds);
+    }, { timeout: 15000 });
   } catch (err) {
     if (
       err instanceof Prisma.PrismaClientKnownRequestError &&

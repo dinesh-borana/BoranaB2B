@@ -89,6 +89,37 @@ export default async function AdminProductDetailPage({
               {product.isActive ? "Active" : "Inactive"}
             </Badge>
           </div>
+          <div>
+            <p className="text-xs text-stone-500">Color</p>
+            <p className="font-medium text-stone-900">{product.colorName || "—"}</p>
+          </div>
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Other colors</CardTitle>
+        </CardHeader>
+        <CardBody className="flex flex-wrap gap-2">
+          {product.colors.length === 0 ? (
+            <p className="text-sm text-stone-400">
+              No other colors linked. Use Edit to link products.
+            </p>
+          ) : (
+            product.colors.map((c) => (
+              <Link
+                key={c.id}
+                href={`/admin/products/${c.id}`}
+                className="rounded-lg border border-stone-200 bg-stone-50 px-3 py-1.5 text-xs hover:border-admin-400"
+              >
+                <p className="font-semibold text-stone-900">{c.sku}</p>
+                <p className="text-stone-500">
+                  {c.colorName || "No color name"}
+                  {!c.isActive && " · inactive"}
+                </p>
+              </Link>
+            ))
+          )}
         </CardBody>
       </Card>
 

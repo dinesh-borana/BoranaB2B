@@ -10,6 +10,7 @@ import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/Card";
 import { cn } from "@/lib/cn";
 import { formatINR } from "@/lib/format";
 import { createProduct, updateProduct } from "./actions";
+import { ColorLinks, type LinkedColor } from "./ColorLinks";
 
 const ALL_SIZES = ["2.2", "2.4", "2.6", "2.8", "2.10", "2.12"];
 
@@ -27,6 +28,9 @@ type InitialData = {
   mrp: string;
   imageUrls: string[];
   sizes: SizeEntry[];
+  colorName: string;
+  variantGroupId: string | null;
+  linkedColors: LinkedColor[];
 };
 
 export function ProductForm({
@@ -40,6 +44,8 @@ export function ProductForm({
   const [sku,         setSku]         = useState(initial?.sku ?? "");
   const [categoryIds, setCategoryIds] = useState<string[]>(initial?.categoryIds ?? []);
   const [isActive,    setIsActive]    = useState(initial?.isActive ?? true);
+  const [colorName,   setColorName]   = useState(initial?.colorName ?? "");
+  const [linkedColors, setLinkedColors] = useState<LinkedColor[]>(initial?.linkedColors ?? []);
 
   // MRP = catalog / original price (the "full" price shown with strikethrough)
   // For edit: prefer stored mrp, fallback to price when no mrp was set
@@ -149,6 +155,8 @@ export function ProductForm({
         price: sellingPrice,
         // mrp = original catalog price; only stored when there is a discount
         mrp: discVal > 0 ? mrpVal : undefined,
+        colorName: colorName.trim() || undefined,
+        linkedProductIds: linkedColors.map((l) => l.id),
         imageUrls: imageUrls.filter((u) => u.trim()),
         sizes: Object.entries(selectedSizes).map(([size, stockStatus]) => ({
           size,
@@ -412,6 +420,16 @@ export function ProductForm({
           </div>
         </CardBody>
       </Card>
+
+      {/* ── Colors (linked products) ── */}
+      <ColorLinks
+        productId={initial?.id}
+        groupId={initial?.variantGroupId}
+        colorName={colorName}
+        onColorNameChange={setColorName}
+        linked={linkedColors}
+        onLinkedChange={setLinkedColors}
+      />
 
       {error && (
         <div className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">
