@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { revalidatePath, revalidateTag } from "next/cache";
+import { revalidatePath, revalidateTag, updateTag } from "next/cache";
 import { after } from "next/server";
 import { randomUUID } from "crypto";
 import { z } from "zod";
@@ -328,6 +328,81 @@ export async function bulkLinkColors(
     console.error("bulkLinkColors error:", err);
     return { error: "Failed to add variants. Please try again." };
   }
+}
+
+// Price as typed by the admin: up to 8 digits, optional 1–2 decimals (fits Decimal(10,2)).
+const priceString = z
+  .string()
+  .trim()
+  .regex(/^\d{1,8}(\.\d{1,2})?$/, "Invalid price");
+
+const bulkPriceSchema = z
+  .array(
+    z.object({
+      id: z.string().min(1),
+      oldPrice: priceString,
+      newPrice: priceString.refine((v) => Number(v) > 0, "Price must be more than 0"),
+    }),
+  )
+  .min(1)
+  .max(2000);
+
+/**
+ * Updates selling prices in one statement. A row is only updated if its price
+ * in the DB still equals the oldPrice the admin saw — so a price changed by
+ * someone else in the meantime is never silently overwritten.
+ * If a product has an MRP and the new price is >= MRP, the MRP is cleared
+ * (no discount); otherwise the MRP is kept.
+ */
+export async function bulkUpdatePrices(
+  changes: { id: string; oldPrice: string; newPrice: string }[],
+): Promise<{ error?: string; updatedIds?: string[]; skippedIds?: string[] }> {
+  await checkAdmin();
+
+  const parsed = bulkPriceSchema.safeParse(changes);
+  if (!parsed.success) {
+    return { error: "Some prices are invalid. Use numbers like 176 or 176.50." };
+  }
+  const rows = parsed.data;
+  if (new Set(rows.map((r) => r.id)).size !== rows.length) {
+    return { error: "Duplicate products in the request. Please reload and try again." };
+  }
+
+  const ids = rows.map((r) => r.id);
+  const olds = rows.map((r) => r.oldPrice);
+  const news = rows.map((r) => r.newPrice);
+
+  let updated: { id: string }[];
+  try {
+    updated = await prisma.$queryRaw<{ id: string }[]>`
+      UPDATE "Product" AS p
+      SET "price" = c.new_price::numeric(10,2),
+          "mrp" = CASE
+                    WHEN p."mrp" IS NOT NULL AND p."mrp" <= c.new_price::numeric(10,2) THEN NULL
+                    ELSE p."mrp"
+                  END,
+          "updatedAt" = NOW()
+      FROM unnest(${ids}::text[], ${olds}::text[], ${news}::text[]) AS c(id, old_price, new_price)
+      WHERE p."id" = c.id
+        AND p."deletedAt" IS NULL
+        AND p."price" = c.old_price::numeric(10,2)
+      RETURNING p."id"
+    `;
+  } catch (err) {
+    console.error("bulkUpdatePrices error:", err);
+    return { error: "Failed to update prices. Nothing was changed. Please try again." };
+  }
+
+  const updatedIds = updated.map((u) => u.id);
+  const done = new Set(updatedIds);
+  const skippedIds = ids.filter((id) => !done.has(id));
+
+  if (updatedIds.length) {
+    // Expire immediately (not stale-while-revalidate): prices must be current.
+    updateTag("products");
+    revalidatePath("/admin/products");
+  }
+  return { updatedIds, skippedIds };
 }
 
 export async function bulkAssignCategories(
