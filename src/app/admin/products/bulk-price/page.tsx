@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { getCachedCategories } from "@/lib/data-cache";
 import { BulkPriceClient } from "./BulkPriceClient";
 
 export const metadata = { title: "Bulk price change · Products · Admin" };
@@ -9,27 +8,23 @@ export const dynamic = "force-dynamic";
 
 export default async function BulkPricePage() {
   // Read prices fresh from the DB (no cache) — the "old price" must be exact.
-  const [products, categories] = await Promise.all([
-    prisma.product.findMany({
-      where: { deletedAt: null },
-      select: {
-        id: true,
-        sku: true,
-        name: true,
-        price: true,
-        mrp: true,
-        isActive: true,
-        categories: { select: { id: true } },
-        images: {
-          select: { url: true },
-          orderBy: [{ isMain: "desc" }, { sortOrder: "asc" }],
-          take: 1,
-        },
+  const products = await prisma.product.findMany({
+    where: { deletedAt: null },
+    select: {
+      id: true,
+      sku: true,
+      name: true,
+      price: true,
+      mrp: true,
+      isActive: true,
+      images: {
+        select: { url: true },
+        orderBy: [{ isMain: "desc" }, { sortOrder: "asc" }],
+        take: 1,
       },
-      orderBy: { sku: "asc" },
-    }),
-    getCachedCategories().catch(() => []),
-  ]);
+    },
+    orderBy: { sku: "asc" },
+  });
 
   const rows = products.map((p) => ({
     id: p.id,
@@ -38,7 +33,6 @@ export default async function BulkPricePage() {
     price: p.price.toString(),
     mrp: p.mrp?.toString() ?? null,
     isActive: p.isActive,
-    categoryIds: p.categories.map((c) => c.id),
     image: p.images[0]?.url ?? null,
   }));
 
@@ -55,14 +49,11 @@ export default async function BulkPricePage() {
           Bulk price change
         </h1>
         <p className="mt-1 text-sm text-stone-500">
-          Type a new price next to any product, review, and save all at once.
+          Type the new price for the products you selected, review, and save.
         </p>
       </div>
 
-      <BulkPriceClient
-        products={rows}
-        categories={categories.map((c) => ({ id: c.id, name: c.name }))}
-      />
+      <BulkPriceClient products={rows} />
     </div>
   );
 }

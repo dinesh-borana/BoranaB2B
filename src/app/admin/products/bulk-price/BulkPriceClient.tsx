@@ -1,11 +1,15 @@
 "use client";
 
-import { useDeferredValue, useMemo, useState, useTransition } from "react";
+import { useDeferredValue, useMemo, useState, useSyncExternalStore, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, ArrowRight, Check, Package, Search, X } from "lucide-react";
 import { formatINR, formatINRWithPaise } from "@/lib/format";
 import { cdnImg } from "@/lib/cdn";
 import { bulkUpdatePrices } from "../actions";
+import { parseBulkPriceSelection, readBulkPriceSelectionRaw } from "./selection";
+
+const noopSubscribe = () => () => {};
 
 type Row = {
   id: string;
@@ -14,11 +18,8 @@ type Row = {
   price: string;
   mrp: string | null;
   isActive: boolean;
-  categoryIds: string[];
   image: string | null;
 };
-
-type Category = { id: string; name: string };
 
 const PRICE_RE = /^\d{1,8}(\.\d{1,2})?$/;
 const normalize = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -41,19 +42,22 @@ function isValidPrice(v: string) {
   return PRICE_RE.test(v) && Number(v) > 0;
 }
 
-export function BulkPriceClient({
-  products,
-  categories,
-}: {
-  products: Row[];
-  categories: Category[];
-}) {
+export function BulkPriceClient({ products: allProducts }: { products: Row[] }) {
   const router = useRouter();
+  // Selected ids come from the products page (sessionStorage, this tab only).
+  // Server render has no sessionStorage → undefined → shows "Loading…" briefly.
+  const selectionRaw = useSyncExternalStore(
+    noopSubscribe,
+    readBulkPriceSelectionRaw,
+    () => undefined,
+  );
+  const products = useMemo(() => {
+    const ids = new Set(parseBulkPriceSelection(selectionRaw ?? null));
+    return allProducts.filter((p) => ids.has(p.id));
+  }, [allProducts, selectionRaw]);
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query);
-  const [catId, setCatId] = useState<string>("");
   const [edits, setEdits] = useState<Record<string, string>>({});
-  const [applyAll, setApplyAll] = useState("");
   const [showReview, setShowReview] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [result, setResult] = useState<{ updated: number; skipped: string[] } | null>(null);
@@ -64,11 +68,10 @@ export function BulkPriceClient({
   const filtered = useMemo(() => {
     const term = deferredQuery.trim().toLowerCase();
     const normTerm = normalize(term);
-    const inCat = catId ? products.filter((p) => p.categoryIds.includes(catId)) : products;
-    if (!term) return inCat;
+    if (!term) return products;
     const starts: Row[] = [];
     const contains: Row[] = [];
-    for (const p of inCat) {
+    for (const p of products) {
       const sku = p.sku.toLowerCase();
       const name = p.name.toLowerCase();
       if (sku.startsWith(term) || name.startsWith(term)) starts.push(p);
@@ -81,7 +84,7 @@ export function BulkPriceClient({
         contains.push(p);
     }
     return [...starts, ...contains];
-  }, [deferredQuery, catId, products]);
+  }, [deferredQuery, products]);
 
   // Every typed price across all products (also ones hidden by the filter).
   const { changes, invalidCount } = useMemo(() => {
@@ -109,18 +112,6 @@ export function BulkPriceClient({
       else next[id] = value;
       return next;
     });
-  }
-
-  function applyToShown() {
-    const v = applyAll.trim();
-    if (!isValidPrice(v)) return;
-    setResult(null);
-    setEdits((prev) => {
-      const next = { ...prev };
-      for (const p of filtered) next[p.id] = v;
-      return next;
-    });
-    setApplyAll("");
   }
 
   function focusNext(current: HTMLInputElement) {
@@ -153,8 +144,28 @@ export function BulkPriceClient({
     });
   }
 
-  const applyValid = isValidPrice(applyAll.trim());
   const term = query.trim();
+
+  if (selectionRaw === undefined) {
+    return <p className="text-sm text-stone-500">Loading…</p>;
+  }
+
+  if (products.length === 0 && !result) {
+    return (
+      <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-stone-200 bg-white px-6 py-12 text-center">
+        <p className="text-sm font-medium text-stone-800">No products selected</p>
+        <p className="text-xs text-stone-500">
+          Go to Products, tick the products you want, then tap “Change price”.
+        </p>
+        <Link
+          href="/admin/products"
+          className="rounded-lg bg-admin-800 px-4 py-2 text-sm font-semibold text-white hover:bg-admin-700"
+        >
+          Go to products
+        </Link>
+      </div>
+    );
+  }
 
   return (
     <>
@@ -220,67 +231,9 @@ export function BulkPriceClient({
           )}
         </div>
         <p className="px-1 text-xs text-stone-500">
-          Showing {filtered.length} of {products.length} products
+          Showing {filtered.length} of {products.length} selected products
           {term && <> matching “{term}”</>}
         </p>
-      </div>
-
-      {/* ── Category filter ── */}
-      {categories.length > 0 && (
-        <div className="flex gap-2 overflow-x-auto">
-          <button
-            type="button"
-            onClick={() => setCatId("")}
-            className={`h-8 shrink-0 rounded-full px-3 text-sm font-medium ${!catId ? "bg-admin-800 text-white" : "border border-stone-200 bg-white text-stone-700"}`}
-          >
-            All
-          </button>
-          {categories.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              onClick={() => setCatId(c.id)}
-              className={`h-8 shrink-0 rounded-full px-3 text-sm font-medium ${catId === c.id ? "bg-admin-800 text-white" : "border border-stone-200 bg-white text-stone-700"}`}
-            >
-              {c.name}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {/* ── Same price for all shown ── */}
-      <div className="flex flex-col gap-2 rounded-xl border border-stone-200 bg-white p-3 sm:flex-row sm:items-center">
-        <p className="text-sm text-stone-700 sm:flex-1">
-          Same new price for all {filtered.length} shown products
-        </p>
-        <div className="flex gap-2">
-          <div className="flex h-10 w-36 items-center gap-1 rounded-lg border border-stone-200 bg-white px-3 focus-within:border-admin-800">
-            <span className="text-sm text-stone-400">₹</span>
-            <input
-              type="text"
-              inputMode="decimal"
-              value={applyAll}
-              onChange={(e) => setApplyAll(cleanPriceInput(e.target.value))}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  applyToShown();
-                }
-              }}
-              placeholder="New price"
-              aria-label="New price for all shown products"
-              className="h-full w-full bg-transparent text-[16px] outline-none sm:text-sm"
-            />
-          </div>
-          <button
-            type="button"
-            onClick={applyToShown}
-            disabled={!applyValid || filtered.length === 0}
-            className="rounded-lg bg-admin-800 px-4 text-sm font-semibold text-white hover:bg-admin-700 disabled:opacity-50"
-          >
-            Apply
-          </button>
-        </div>
       </div>
 
       {/* ── Product rows ── */}

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Plus, Upload, Tag, IndianRupee } from "lucide-react";
+import { Plus, Upload, Tag } from "lucide-react";
 import { getCachedCategories, getCachedProductsList } from "@/lib/data-cache";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Button } from "@/components/ui/Button";
@@ -26,15 +26,10 @@ export default async function AdminProductsPage({
         title="Products"
         description={`${products.length} products`}
         actions={
-          <div className="flex flex-wrap gap-2">
+          <div className="flex gap-2">
             <Link href="/admin/products/bulk-assign">
               <Button variant="secondary" size="sm">
                 <Tag className="h-4 w-4" /> Bulk assign
-              </Button>
-            </Link>
-            <Link href="/admin/products/bulk-price">
-              <Button variant="secondary" size="sm">
-                <IndianRupee className="h-4 w-4" /> Bulk price
               </Button>
             </Link>
             <Link href="/admin/products/bulk-upload">

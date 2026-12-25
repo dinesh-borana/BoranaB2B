@@ -2,12 +2,14 @@
 
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
-import { Package, Check, Tag, X, CheckSquare, Square, Trash2, AlertTriangle, Layers } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Package, Check, Tag, X, CheckSquare, Square, Trash2, AlertTriangle, Layers, IndianRupee } from "lucide-react";
 import { formatINR } from "@/lib/format";
 import { cdnImg } from "@/lib/cdn";
 import { Card, CardBody } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { bulkAssignCategories, bulkDeleteProducts, bulkLinkColors } from "./actions";
+import { saveBulkPriceSelection } from "./bulk-price/selection";
 
 export type GridProduct = {
   id: string;
@@ -30,6 +32,7 @@ export function ProductsGrid({
   products: GridProduct[];
   categories: Category[];
 }) {
+  const router = useRouter();
   const [rawSelected, setSelected] = useState<Set<string>>(new Set());
   // Only products currently shown count as selected — a search that hides a
   // selected product must never let a bulk action touch it.
@@ -106,6 +109,11 @@ export function ProductsGrid({
     });
   }
 
+  function openBulkPrice() {
+    saveBulkPriceSelection(Array.from(selected));
+    router.push("/admin/products/bulk-price");
+  }
+
   function openVariantConfirm() {
     setVariantError(null);
     setShowVariantConfirm(true);
@@ -135,11 +143,19 @@ export function ProductsGrid({
     <>
       {/* ── Selection info bar ── */}
       {selected.size > 0 && (
-        <div className="flex items-center justify-between rounded-xl border border-admin-200 bg-admin-50 px-4 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-admin-200 bg-admin-50 px-4 py-2.5">
           <span className="text-sm font-semibold text-admin-800">
             {selected.size} of {products.length} selected
           </span>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={openBulkPrice}
+              className="flex items-center gap-1.5 rounded-lg border border-admin-800 bg-white px-3 py-1.5 text-xs font-semibold text-admin-800 hover:bg-admin-50"
+            >
+              <IndianRupee className="h-3.5 w-3.5" />
+              Change price
+            </button>
             <button
               type="button"
               onClick={openVariantConfirm}
@@ -273,6 +289,14 @@ export function ProductsGrid({
                   className="rounded-lg px-3 py-1.5 text-xs font-medium text-admin-200 hover:bg-admin-700"
                 >
                   Clear
+                </button>
+                <button
+                  type="button"
+                  onClick={openBulkPrice}
+                  className="flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-admin-800 hover:bg-admin-50"
+                >
+                  <IndianRupee className="h-3.5 w-3.5" />
+                  Change price
                 </button>
                 <button
                   type="button"
