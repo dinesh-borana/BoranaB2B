@@ -2,12 +2,12 @@
 
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
-import { Package, Check, Tag, X, CheckSquare, Square, Trash2, AlertTriangle } from "lucide-react";
+import { Package, Check, Tag, X, CheckSquare, Square, Trash2, AlertTriangle, Layers } from "lucide-react";
 import { formatINR } from "@/lib/format";
 import { cdnImg } from "@/lib/cdn";
 import { Card, CardBody } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
-import { bulkAssignCategories, bulkDeleteProducts } from "./actions";
+import { bulkAssignCategories, bulkDeleteProducts, bulkLinkColors } from "./actions";
 
 export type GridProduct = {
   id: string;
@@ -15,6 +15,7 @@ export type GridProduct = {
   name: string;
   price: string;
   isActive: boolean;
+  variantGroupId: string | null;
   categories: { id: string; name: string }[];
   images: { url: string }[];
   _count: { sizes: number };
@@ -39,10 +40,12 @@ export function ProductsGrid({
   const [showPicker, setShowPicker] = useState(false);
   const [pickedCatIds, setPickedCatIds] = useState<Set<string>>(new Set());
   const [isPending, startTransition] = useTransition();
-  const [toast, setToast] = useState<{ kind: "assign" | "delete"; count: number } | null>(null);
+  const [toast, setToast] = useState<{ kind: "assign" | "delete" | "variant"; count: number } | null>(null);
   const [assignError, setAssignError] = useState<string | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [showVariantConfirm, setShowVariantConfirm] = useState(false);
+  const [variantError, setVariantError] = useState<string | null>(null);
 
   function toggleSelect(id: string) {
     setSelected((prev) => {
@@ -103,6 +106,29 @@ export function ProductsGrid({
     });
   }
 
+  function openVariantConfirm() {
+    setVariantError(null);
+    setShowVariantConfirm(true);
+  }
+
+  function handleLinkColors() {
+    setVariantError(null);
+    startTransition(async () => {
+      const res = await bulkLinkColors(Array.from(selected));
+      if (res.error) {
+        setVariantError(res.error);
+      } else {
+        setToast({ kind: "variant", count: res.count ?? selected.size });
+        setSelected(new Set());
+        setShowVariantConfirm(false);
+      }
+    });
+  }
+
+  const selectedAlreadyLinked = products.some(
+    (p) => selected.has(p.id) && p.variantGroupId,
+  );
+
   const allSelected = products.length > 0 && selected.size === products.length;
 
   return (
@@ -113,17 +139,27 @@ export function ProductsGrid({
           <span className="text-sm font-semibold text-admin-800">
             {selected.size} of {products.length} selected
           </span>
-          <button
-            type="button"
-            onClick={allSelected ? clearAll : selectAll}
-            className="flex items-center gap-1.5 text-xs font-medium text-admin-700 hover:text-admin-900"
-          >
-            {allSelected ? (
-              <><CheckSquare className="h-3.5 w-3.5" /> Deselect all</>
-            ) : (
-              <><Square className="h-3.5 w-3.5" /> Select all {products.length}</>
-            )}
-          </button>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={openVariantConfirm}
+              className="flex items-center gap-1.5 rounded-lg bg-admin-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-admin-700"
+            >
+              <Layers className="h-3.5 w-3.5" />
+              Add variant
+            </button>
+            <button
+              type="button"
+              onClick={allSelected ? clearAll : selectAll}
+              className="flex items-center gap-1.5 text-xs font-medium text-admin-700 hover:text-admin-900"
+            >
+              {allSelected ? (
+                <><CheckSquare className="h-3.5 w-3.5" /> Deselect all</>
+              ) : (
+                <><Square className="h-3.5 w-3.5" /> Select all {products.length}</>
+              )}
+            </button>
+          </div>
         </div>
       )}
 
@@ -134,6 +170,8 @@ export function ProductsGrid({
             <Check className="inline h-3.5 w-3.5 mr-1" />
             {toast.kind === "assign" ? (
               <>Categories assigned to {toast.count} product{toast.count !== 1 ? "s" : ""}</>
+            ) : toast.kind === "variant" ? (
+              <>{toast.count} products are now color variants of each other</>
             ) : (
               <>
                 {toast.count} product{toast.count !== 1 ? "s" : ""} moved to{" "}
@@ -224,17 +262,25 @@ export function ProductsGrid({
           style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
         >
           <div className="mx-auto max-w-2xl px-4 pb-3 md:pb-4">
-            <div className="flex items-center justify-between rounded-2xl border border-admin-800 bg-admin-800 px-4 py-3 shadow-2xl">
-              <span className="text-sm font-semibold text-white">
+            <div className="flex items-center justify-between gap-3 rounded-2xl border border-admin-800 bg-admin-800 px-4 py-3 shadow-2xl">
+              <span className="shrink-0 text-sm font-semibold text-white">
                 {selected.size} product{selected.size !== 1 ? "s" : ""} selected
               </span>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center justify-end gap-2">
                 <button
                   type="button"
                   onClick={clearAll}
                   className="rounded-lg px-3 py-1.5 text-xs font-medium text-admin-200 hover:bg-admin-700"
                 >
                   Clear
+                </button>
+                <button
+                  type="button"
+                  onClick={openVariantConfirm}
+                  className="flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-admin-800 hover:bg-admin-50"
+                >
+                  <Layers className="h-3.5 w-3.5" />
+                  Add variant
                 </button>
                 <button
                   type="button"
@@ -413,6 +459,81 @@ export function ProductsGrid({
               <button
                 type="button"
                 onClick={() => setShowDeleteConfirm(false)}
+                disabled={isPending}
+                className="rounded-xl border border-stone-200 px-5 py-3 text-sm font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Add variant confirmation bottom sheet ── */}
+      {showVariantConfirm && (
+        <div
+          className="fixed inset-0 z-50 flex items-end"
+          onClick={() => !isPending && setShowVariantConfirm(false)}
+        >
+          <div className="absolute inset-0 bg-black/40" />
+          <div
+            className="relative w-full rounded-t-2xl bg-white px-5 pb-8 pt-5 shadow-2xl"
+            style={{ paddingBottom: "calc(2rem + env(safe-area-inset-bottom))" }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-stone-200" />
+            <div className="mb-4 flex items-start gap-3">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-admin-50 text-admin-800">
+                <Layers className="h-4 w-4" />
+              </span>
+              <div className="flex-1">
+                <h3 className="text-base font-semibold text-stone-900">
+                  {selected.size < 2
+                    ? "Select at least 2 products"
+                    : `Add ${selected.size} products as variants?`}
+                </h3>
+                <p className="mt-0.5 text-xs text-stone-500">
+                  {selected.size < 2
+                    ? "Pick 2 or more products of the same design to link them as color variants."
+                    : "Customers will see these products as color options of each other."}
+                  {selected.size >= 2 && selectedAlreadyLinked &&
+                    " Colors already linked to any of these will be included too."}
+                </p>
+              </div>
+            </div>
+
+            {selected.size > 0 && (
+              <div className="max-h-48 overflow-y-auto rounded-xl border border-stone-200 bg-stone-50 px-4 py-3">
+                <ul className="flex flex-col gap-1.5">
+                  {products
+                    .filter((p) => selected.has(p.id))
+                    .map((p) => (
+                      <li key={p.id} className="text-sm tracking-wide text-stone-700">
+                        {p.sku}
+                      </li>
+                    ))}
+                </ul>
+              </div>
+            )}
+
+            {variantError && (
+              <div className="mt-4 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+                {variantError}
+              </div>
+            )}
+
+            <div className="mt-5 flex gap-3">
+              <button
+                type="button"
+                onClick={handleLinkColors}
+                disabled={isPending || selected.size < 2}
+                className="flex-1 rounded-xl bg-admin-800 py-3 text-sm font-semibold text-white hover:bg-admin-700 disabled:opacity-50"
+              >
+                {isPending ? "Adding…" : "Add variant"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowVariantConfirm(false)}
                 disabled={isPending}
                 className="rounded-xl border border-stone-200 px-5 py-3 text-sm font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-50"
               >

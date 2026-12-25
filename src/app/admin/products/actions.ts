@@ -281,6 +281,55 @@ export async function bulkDeleteProducts(
   return {};
 }
 
+/**
+ * Links the selected products as colors of each other. Additive only: if a
+ * selected product is already linked to other colors, those join the same
+ * group too — nothing gets unlinked.
+ */
+export async function bulkLinkColors(
+  productIds: string[],
+): Promise<{ error?: string; count?: number }> {
+  await checkAdmin();
+  const ids = [...new Set(productIds)];
+  if (ids.length < 2) return { error: "Select at least 2 products to add as variants." };
+
+  try {
+    const count = await prisma.$transaction(async (tx) => {
+      const rows = await tx.product.findMany({
+        where: { id: { in: ids }, deletedAt: null },
+        select: { id: true, variantGroupId: true },
+      });
+      if (rows.length < 2) return 0;
+
+      const existingGroups = [
+        ...new Set(rows.map((r) => r.variantGroupId).filter((g): g is string => !!g)),
+      ];
+      const groupId = existingGroups[0] ?? randomUUID();
+
+      await tx.product.updateMany({
+        where: {
+          OR: [
+            { id: { in: rows.map((r) => r.id) } },
+            ...(existingGroups.length ? [{ variantGroupId: { in: existingGroups } }] : []),
+          ],
+        },
+        data: { variantGroupId: groupId },
+      });
+
+      return tx.product.count({ where: { variantGroupId: groupId, deletedAt: null } });
+    }, { timeout: 15000 });
+
+    if (count < 2) return { error: "Select at least 2 products to add as variants." };
+
+    revalidateTag("products", "max");
+    revalidatePath("/admin/products");
+    return { count };
+  } catch (err) {
+    console.error("bulkLinkColors error:", err);
+    return { error: "Failed to add variants. Please try again." };
+  }
+}
+
 export async function bulkAssignCategories(
   productIds: string[],
   categoryIds: string[],
