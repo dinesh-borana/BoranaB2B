@@ -1,11 +1,21 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { ImageOff, Loader2, Plus, Search, X } from "lucide-react";
+import { useDeferredValue, useMemo, useState } from "react";
+import { ImageOff, Plus, Search, X } from "lucide-react";
 import { Input } from "@/components/ui/Input";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/Card";
 import { cdnImg } from "@/lib/cdn";
-import { searchProductsForColorLink, type ColorLinkCandidate } from "./actions";
+
+export type ColorOption = {
+  id: string;
+  sku: string;
+  name: string;
+  colorName: string | null;
+  variantGroupId: string | null;
+  image: string | null;
+};
+
+const MAX_RESULTS = 20;
 
 export type LinkedColor = {
   id: string;
@@ -17,7 +27,7 @@ export type LinkedColor = {
 function Thumb({ src, alt }: { src: string | null; alt: string }) {
   return src ? (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={cdnImg(src, 96)} alt={alt} className="h-10 w-10 shrink-0 rounded-lg object-cover" />
+    <img src={cdnImg(src, 96)} alt={alt} loading="lazy" className="h-10 w-10 shrink-0 rounded-lg object-cover" />
   ) : (
     <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-stone-100 text-stone-400">
       <ImageOff className="h-4 w-4" />
@@ -28,6 +38,7 @@ function Thumb({ src, alt }: { src: string | null; alt: string }) {
 export function ColorLinks({
   productId,
   groupId,
+  options,
   colorName,
   onColorNameChange,
   linked,
@@ -35,48 +46,35 @@ export function ColorLinks({
 }: {
   productId?: string;
   groupId?: string | null;
+  options: ColorOption[];
   colorName: string;
   onColorNameChange: (v: string) => void;
   linked: LinkedColor[];
   onLinkedChange: (next: LinkedColor[]) => void;
 }) {
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<ColorLinkCandidate[]>([]);
-  const [searching, setSearching] = useState(false);
-  const reqId = useRef(0);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Filtering runs in the browser on the preloaded list — no network per key.
+  const deferredQuery = useDeferredValue(query);
 
-  useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current);
-  }, []);
+  const linkedIds = useMemo(() => new Set(linked.map((l) => l.id)), [linked]);
 
-  function onQueryChange(value: string) {
-    setQuery(value);
-    if (timer.current) clearTimeout(timer.current);
-    const id = ++reqId.current;
-    const term = value.trim();
-    if (!term) {
-      setResults([]);
-      setSearching(false);
-      return;
+  const visibleResults = useMemo(() => {
+    const term = deferredQuery.trim().toLowerCase();
+    if (!term) return [];
+    const starts: ColorOption[] = [];
+    const contains: ColorOption[] = [];
+    for (const o of options) {
+      if (o.id === productId || linkedIds.has(o.id)) continue;
+      const sku = o.sku.toLowerCase();
+      const name = o.name.toLowerCase();
+      const color = (o.colorName ?? "").toLowerCase();
+      if (sku.startsWith(term) || name.startsWith(term)) starts.push(o);
+      else if (sku.includes(term) || name.includes(term) || color.includes(term)) contains.push(o);
     }
-    setSearching(true);
-    timer.current = setTimeout(async () => {
-      try {
-        const rows = await searchProductsForColorLink(term, productId);
-        if (id === reqId.current) setResults(rows);
-      } catch {
-        if (id === reqId.current) setResults([]);
-      } finally {
-        if (id === reqId.current) setSearching(false);
-      }
-    }, 300);
-  }
+    return [...starts, ...contains].slice(0, MAX_RESULTS);
+  }, [deferredQuery, options, productId, linkedIds]);
 
-  const linkedIds = new Set(linked.map((l) => l.id));
-  const visibleResults = results.filter((r) => !linkedIds.has(r.id));
-
-  function add(r: ColorLinkCandidate) {
+  function add(r: ColorOption) {
     onLinkedChange([
       ...linked,
       { id: r.id, sku: r.sku, colorName: r.colorName, image: r.image },
@@ -106,7 +104,7 @@ export function ColorLinks({
 
           {linked.length === 0 ? (
             <p className="rounded-xl border border-dashed border-stone-200 px-3 py-3 text-xs text-stone-500">
-              No other colors linked yet. Search by SKU below to add one.
+              No other colors linked yet. Search by SKU or name below to add one.
             </p>
           ) : (
             <ul className="flex flex-col gap-2">
@@ -137,19 +135,28 @@ export function ColorLinks({
           )}
 
           <Input
-            placeholder="Search product by SKU to add…"
+            placeholder="Search by SKU or name to add…"
             value={query}
-            onChange={(e) => onQueryChange(e.target.value)}
+            onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter") e.preventDefault();
             }}
             leftAdornment={<Search className="h-4 w-4" />}
             rightAdornment={
-              searching ? <Loader2 className="h-4 w-4 animate-spin text-stone-400" /> : null
+              query ? (
+                <button
+                  type="button"
+                  onClick={() => setQuery("")}
+                  className="text-stone-400 hover:text-stone-600"
+                  aria-label="Clear search"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              ) : null
             }
           />
 
-          {query.trim() && !searching && visibleResults.length === 0 && (
+          {deferredQuery.trim() && visibleResults.length === 0 && (
             <p className="px-1 text-xs text-stone-500">No matching products.</p>
           )}
 

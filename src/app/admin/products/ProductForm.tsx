@@ -10,7 +10,7 @@ import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/Card";
 import { cn } from "@/lib/cn";
 import { formatINR } from "@/lib/format";
 import { createProduct, updateProduct } from "./actions";
-import { ColorLinks, type LinkedColor } from "./ColorLinks";
+import { ColorLinks, type ColorOption, type LinkedColor } from "./ColorLinks";
 
 const ALL_SIZES = ["2.2", "2.4", "2.6", "2.8", "2.10", "2.12"];
 
@@ -35,9 +35,11 @@ type InitialData = {
 
 export function ProductForm({
   categories,
+  colorOptions,
   initial,
 }: {
   categories: Category[];
+  colorOptions: ColorOption[];
   initial?: InitialData;
 }) {
   const router = useRouter();
@@ -425,6 +427,7 @@ export function ProductForm({
       <ColorLinks
         productId={initial?.id}
         groupId={initial?.variantGroupId}
+        options={colorOptions}
         colorName={colorName}
         onColorNameChange={setColorName}
         linked={linkedColors}

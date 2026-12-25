@@ -4,7 +4,7 @@ import { ChevronLeft } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { ProductForm } from "../../ProductForm";
-import { getCachedCategories } from "@/lib/data-cache";
+import { getCachedCategories, getCachedColorLinkOptions } from "@/lib/data-cache";
 
 export const metadata = { title: "Edit product · Admin" };
 
@@ -15,7 +15,7 @@ export default async function EditProductPage({
 }) {
   const { id } = await params;
 
-  const [product, categories] = await Promise.all([
+  const [product, categories, colorOptions] = await Promise.all([
     prisma.product
       .findUnique({
         where: { id },
@@ -27,6 +27,7 @@ export default async function EditProductPage({
       })
       .catch(() => null),
     getCachedCategories().catch(() => []),
+    getCachedColorLinkOptions().catch(() => []),
   ]);
 
   if (!product) notFound();
@@ -85,7 +86,7 @@ export default async function EditProductPage({
         <ChevronLeft className="h-4 w-4" /> Back
       </Link>
       <PageHeader title={`Edit: ${product.name}`} />
-      <ProductForm categories={categories} initial={initial} />
+      <ProductForm categories={categories} colorOptions={colorOptions} initial={initial} />
     </div>
   );
 }

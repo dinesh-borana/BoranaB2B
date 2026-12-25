@@ -99,51 +99,6 @@ async function syncColorGroup(
   }
 }
 
-export type ColorLinkCandidate = {
-  id: string;
-  sku: string;
-  colorName: string | null;
-  image: string | null;
-  variantGroupId: string | null;
-};
-
-/** SKU search used by the "Colors" picker on the product form. */
-export async function searchProductsForColorLink(
-  q: string,
-  excludeId?: string,
-): Promise<ColorLinkCandidate[]> {
-  await checkAdmin();
-  const term = q.trim();
-  if (!term) return [];
-  const rows = await prisma.product.findMany({
-    where: {
-      deletedAt: null,
-      sku: { contains: term, mode: "insensitive" },
-      ...(excludeId ? { id: { not: excludeId } } : {}),
-    },
-    select: {
-      id: true,
-      sku: true,
-      colorName: true,
-      variantGroupId: true,
-      images: {
-        select: { url: true },
-        orderBy: [{ isMain: "desc" }, { sortOrder: "asc" }],
-        take: 1,
-      },
-    },
-    orderBy: { sku: "asc" },
-    take: 10,
-  });
-  return rows.map((r) => ({
-    id: r.id,
-    sku: r.sku,
-    colorName: r.colorName,
-    variantGroupId: r.variantGroupId,
-    image: r.images[0]?.url ?? null,
-  }));
-}
-
 export async function createProduct(formData: FormData): Promise<{ error: string } | void> {
   await checkAdmin();
 

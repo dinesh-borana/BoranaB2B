@@ -322,6 +322,41 @@ export function getCachedProductDetail(id: string) {
 }
 
 // ---------------------------------------------------------------------------
+// Color-link picker options — every non-deleted product, small shape, so the
+// admin product form can search them instantly in the browser. 60 s TTL.
+// ---------------------------------------------------------------------------
+export const getCachedColorLinkOptions = unstable_cache(
+  async () => {
+    const rows = await prisma.product.findMany({
+      where: { deletedAt: null },
+      select: {
+        id: true,
+        sku: true,
+        name: true,
+        colorName: true,
+        variantGroupId: true,
+        images: {
+          select: { url: true },
+          orderBy: [{ isMain: "desc" }, { sortOrder: "asc" }],
+          take: 1,
+        },
+      },
+      orderBy: { sku: "asc" },
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      sku: r.sku,
+      name: r.name,
+      colorName: r.colorName,
+      variantGroupId: r.variantGroupId,
+      image: r.images[0]?.url ?? null,
+    }));
+  },
+  ["color-link-options"],
+  { revalidate: 60, tags: ["products"] },
+);
+
+// ---------------------------------------------------------------------------
 // Admins list — 60 s TTL
 // ---------------------------------------------------------------------------
 export const getCachedAdminsList = unstable_cache(
