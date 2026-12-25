@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { Package, Check, Tag, X, CheckSquare, Square, Trash2, AlertTriangle } from "lucide-react";
 import { formatINR } from "@/lib/format";
@@ -9,9 +9,10 @@ import { Card, CardBody } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { bulkAssignCategories, bulkDeleteProducts } from "./actions";
 
-type Product = {
+export type GridProduct = {
   id: string;
   sku: string;
+  name: string;
   price: string;
   isActive: boolean;
   categories: { id: string; name: string }[];
@@ -25,10 +26,16 @@ export function ProductsGrid({
   products,
   categories,
 }: {
-  products: Product[];
+  products: GridProduct[];
   categories: Category[];
 }) {
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [rawSelected, setSelected] = useState<Set<string>>(new Set());
+  // Only products currently shown count as selected — a search that hides a
+  // selected product must never let a bulk action touch it.
+  const selected = useMemo(() => {
+    const visible = new Set(products.map((p) => p.id));
+    return new Set([...rawSelected].filter((id) => visible.has(id)));
+  }, [rawSelected, products]);
   const [showPicker, setShowPicker] = useState(false);
   const [pickedCatIds, setPickedCatIds] = useState<Set<string>>(new Set());
   const [isPending, startTransition] = useTransition();
