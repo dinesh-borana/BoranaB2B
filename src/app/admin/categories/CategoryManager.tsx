@@ -5,6 +5,7 @@ import { GripVertical, ImageIcon, Plus, Save, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Card, CardBody } from "@/components/ui/Card";
+import { cdnImg } from "@/lib/cdn";
 import {
   createCategory,
   updateCategory,
@@ -350,7 +351,7 @@ export function CategoryManager({ initial }: { initial: CategoryRow[] }) {
                       {c.imageUrl ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
-                          src={c.imageUrl}
+                          src={cdnImg(c.imageUrl, 160)}
                           alt={c.name}
                           draggable={false}
                           className="h-full w-full object-cover"
