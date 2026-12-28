@@ -316,6 +316,7 @@ export default async function CustomerDashboardPage() {
                 <Link
                   key={p.id}
                   href={`/customer/catalog/${p.id}`}
+                  prefetch={true}
                   className="animate-fade-up card-hover tap-scale overflow-hidden rounded-2xl border border-stone-100 bg-white shadow-sm"
                 >
                   <div className="relative aspect-square w-full bg-stone-50">

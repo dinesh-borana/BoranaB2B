@@ -30,6 +30,12 @@ export async function GET(req: NextRequest) {
     return new NextResponse("Host not allowed", { status: 403 });
   }
 
+  // Ask Drive for WebP: same dimensions, noticeably smaller than its JPEG/PNG.
+  url = url.replace(
+    /^(https:\/\/drive\.google\.com\/thumbnail\?.*\bsz=w\d+)$/,
+    "$1-rw",
+  );
+
   try {
     const upstream = await fetch(url, {
       headers: { "User-Agent": "Mozilla/5.0 (compatible; BoranaB2B/1.0)" },
@@ -46,7 +52,10 @@ export async function GET(req: NextRequest) {
     return new NextResponse(buffer, {
       headers: {
         "Content-Type": contentType,
-        "Cache-Control": "public, max-age=86400, stale-while-revalidate=604800",
+        "Cache-Control":
+          // s-maxage lets the CDN keep a copy; without it every new visitor
+          // waited for Google Drive.
+          "public, max-age=86400, s-maxage=2592000, stale-while-revalidate=604800",
       },
     });
   } catch {

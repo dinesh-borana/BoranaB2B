@@ -139,7 +139,7 @@ async function ProductsGrid({
         {products.map((p, idx) => {
           const img = p.images[0]?.url;
           return (
-            <Link key={p.id} href={`/customer/catalog/${p.id}`} className="animate-fade-up tap-scale">
+            <Link key={p.id} href={`/customer/catalog/${p.id}`} prefetch={true} className="animate-fade-up tap-scale">
               <Card className="card-hover overflow-hidden">
                 <div className="relative aspect-square w-full bg-stone-100 overflow-hidden">
                   {img ? (

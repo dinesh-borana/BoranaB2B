@@ -11,7 +11,12 @@ import { ImageCarousel } from "@/components/ImageCarousel";
 import { cdnImg } from "@/lib/cdn";
 import { cn } from "@/lib/cn";
 
-export const dynamic = "force-dynamic";
+// Static per product (ISR): built on the first visit, then served from the CDN so
+// catalog links can prefetch the whole page. Expires with the "products" tag.
+export const revalidate = 300;
+export function generateStaticParams() {
+  return [];
+}
 
 // Cached — repeat visits to the same product skip the DB round-trip entirely.
 // Invalidated instantly on admin edit/delete via revalidateTag("products").
@@ -68,7 +73,8 @@ export default async function ProductDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const product = await getCachedProduct(id).catch(() => null);
+  // Let DB errors throw: catching them here would cache a 404 for a real product.
+  const product = await getCachedProduct(id);
 
   if (!product) notFound();
 

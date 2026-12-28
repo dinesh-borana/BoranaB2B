@@ -13,6 +13,7 @@ export function ImageCarousel({ images, alt }: Props) {
   const [current, setCurrent] = useState(
     () => Math.max(0, images.findIndex((i) => i.isMain)),
   );
+  const [mainIndex] = useState(current);
   const touchStartX = useRef<number | null>(null);
 
   if (images.length === 0) {
@@ -49,6 +50,19 @@ export function ImageCarousel({ images, alt }: Props) {
         onTouchStart={onTouchStart}
         onTouchEnd={onTouchEnd}
       >
+        {/* Same URL the catalog card already loaded, so it paints instantly from
+            the browser cache while the large photo downloads on top of it. */}
+        {current === mainIndex && images[mainIndex] && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={cdnImg(images[mainIndex].url, 600)}
+            alt=""
+            aria-hidden="true"
+            decoding="sync"
+            fetchPriority="high"
+            className="absolute inset-0 h-full w-full object-cover"
+          />
+        )}
         {images.map((img, i) => (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -57,9 +71,9 @@ export function ImageCarousel({ images, alt }: Props) {
             alt={`${alt} ${i + 1}`}
             width={800}
             height={800}
-            loading={i === 0 ? "eager" : "lazy"}
-            decoding={i === 0 ? "sync" : "async"}
-            fetchPriority={i === 0 ? "high" : "low"}
+            loading={i === mainIndex ? "eager" : "lazy"}
+            decoding="async"
+            fetchPriority={i === mainIndex ? "high" : "low"}
             className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-200 ${
               i === current ? "opacity-100" : "opacity-0 pointer-events-none"
             }`}
