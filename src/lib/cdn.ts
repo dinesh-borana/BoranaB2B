@@ -1,3 +1,6 @@
+/** Main photo width on the product page. Preload and page must use the same URL. */
+export const PRODUCT_PHOTO_WIDTH = 1200;
+
 /**
  * Extracts the Google Drive file ID from any Drive URL format.
  * Returns null if not a Drive URL.

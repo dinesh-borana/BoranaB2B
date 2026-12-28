@@ -2,6 +2,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { Suspense, cache } from "react";
 import { cdnImg } from "@/lib/cdn";
+import { ProductLink } from "@/components/customer/ProductLink";
 import { unstable_cache } from "next/cache";
 import {
   Package,
@@ -313,10 +314,10 @@ export default async function CustomerDashboardPage() {
                 ? Math.round(((mrp - Number(p.price)) / mrp) * 100)
                 : null;
               return (
-                <Link
+                <ProductLink
                   key={p.id}
-                  href={`/customer/catalog/${p.id}`}
-                  prefetch={true}
+                  id={p.id}
+                  image={img}
                   className="animate-fade-up card-hover tap-scale overflow-hidden rounded-2xl border border-stone-100 bg-white shadow-sm"
                 >
                   <div className="relative aspect-square w-full bg-stone-50">
@@ -358,7 +359,7 @@ export default async function CustomerDashboardPage() {
                       )}
                     </div>
                   </div>
-                </Link>
+                </ProductLink>
               );
             })}
           </div>

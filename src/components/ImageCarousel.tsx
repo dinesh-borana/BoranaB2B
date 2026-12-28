@@ -2,7 +2,7 @@
 
 import { useState, useRef } from "react";
 import { ChevronLeft, ChevronRight, Package } from "lucide-react";
-import { cdnImg } from "@/lib/cdn";
+import { cdnImg, PRODUCT_PHOTO_WIDTH } from "@/lib/cdn";
 
 type Props = {
   images: { url: string; isMain: boolean }[];
@@ -50,8 +50,8 @@ export function ImageCarousel({ images, alt }: Props) {
         onTouchStart={onTouchStart}
         onTouchEnd={onTouchEnd}
       >
-        {/* Same URL the catalog card already loaded, so it paints instantly from
-            the browser cache while the large photo downloads on top of it. */}
+        {/* The large photo is normally preloaded by ProductLink. If it is not ready
+            yet, the catalog card's copy shows underneath instead of a grey box. */}
         {current === mainIndex && images[mainIndex] && (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -67,12 +67,12 @@ export function ImageCarousel({ images, alt }: Props) {
           // eslint-disable-next-line @next/next/no-img-element
           <img
             key={img.url}
-            src={cdnImg(img.url, 1200)}
+            src={cdnImg(img.url, PRODUCT_PHOTO_WIDTH)}
             alt={`${alt} ${i + 1}`}
             width={800}
             height={800}
             loading={i === mainIndex ? "eager" : "lazy"}
-            decoding="async"
+            decoding={i === mainIndex ? "sync" : "async"}
             fetchPriority={i === mainIndex ? "high" : "low"}
             className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-200 ${
               i === current ? "opacity-100" : "opacity-0 pointer-events-none"

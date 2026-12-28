@@ -5,6 +5,7 @@ import { Package } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { formatINR } from "@/lib/format";
 import { cdnImg } from "@/lib/cdn";
+import { ProductLink } from "@/components/customer/ProductLink";
 import { Card, CardBody } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -139,7 +140,7 @@ async function ProductsGrid({
         {products.map((p, idx) => {
           const img = p.images[0]?.url;
           return (
-            <Link key={p.id} href={`/customer/catalog/${p.id}`} prefetch={true} className="animate-fade-up tap-scale">
+            <ProductLink key={p.id} id={p.id} image={img} className="animate-fade-up tap-scale">
               <Card className="card-hover overflow-hidden">
                 <div className="relative aspect-square w-full bg-stone-100 overflow-hidden">
                   {img ? (
@@ -183,7 +184,7 @@ async function ProductsGrid({
                   </div>
                 </CardBody>
               </Card>
-            </Link>
+            </ProductLink>
           );
         })}
       </div>

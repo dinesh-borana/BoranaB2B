@@ -15,6 +15,19 @@ function isAllowed(url: string): boolean {
   }
 }
 
+const UPSTREAM_INIT: RequestInit = {
+  headers: { "User-Agent": "Mozilla/5.0 (compatible; BoranaB2B/1.0)" },
+  redirect: "follow",
+};
+
+/** True for a lossless WebP (what Drive makes from a PNG) with no transparency. */
+function isOpaqueLosslessWebp(buffer: ArrayBuffer): boolean {
+  if (buffer.byteLength < 25) return false;
+  const b = new Uint8Array(buffer, 0, 25);
+  const tag = String.fromCharCode(...b.subarray(8, 16));
+  return tag === "WEBPVP8L" && (b[24] & 0x10) === 0;
+}
+
 export async function GET(req: NextRequest) {
   const raw = req.nextUrl.searchParams.get("url");
   if (!raw) return new NextResponse("Missing url", { status: 400 });
@@ -37,17 +50,27 @@ export async function GET(req: NextRequest) {
   );
 
   try {
-    const upstream = await fetch(url, {
-      headers: { "User-Agent": "Mozilla/5.0 (compatible; BoranaB2B/1.0)" },
-      redirect: "follow",
-    });
+    const upstream = await fetch(url, UPSTREAM_INIT);
 
     if (!upstream.ok) {
       return new NextResponse("Upstream error", { status: 502 });
     }
 
-    const contentType = upstream.headers.get("content-type") ?? "image/jpeg";
-    const buffer = await upstream.arrayBuffer();
+    let contentType = upstream.headers.get("content-type") ?? "image/jpeg";
+    let buffer = await upstream.arrayBuffer();
+
+    // PNG uploads come back lossless and ~10x heavier than needed; a
+    // high-quality JPEG looks the same. Keep the original if this fails.
+    if (url.endsWith("-rw") && isOpaqueLosslessWebp(buffer)) {
+      const jpeg = await fetch(url.replace(/-rw$/, "-rj-l90"), UPSTREAM_INIT).catch(() => null);
+      if (jpeg?.ok && jpeg.headers.get("content-type") === "image/jpeg") {
+        const smaller = await jpeg.arrayBuffer().catch(() => null);
+        if (smaller && smaller.byteLength < buffer.byteLength) {
+          buffer = smaller;
+          contentType = "image/jpeg";
+        }
+      }
+    }
 
     return new NextResponse(buffer, {
       headers: {
