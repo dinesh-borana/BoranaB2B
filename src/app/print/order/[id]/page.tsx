@@ -1,6 +1,7 @@
 //Dinesh Borana
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { discountLabel } from "@/lib/order-totals";
 import { formatDateTime } from "@/lib/format";
 import { PrintTrigger } from "./PrintTrigger";
 
@@ -111,6 +112,8 @@ export default async function PrintOrderPage({
 
   const total = Number(order.total);
   const subtotal = Number(order.subtotal);
+  const discount = Number(order.discountAmount);
+  const gst = Number(order.gstAmount);
   const shipping = Number(order.shippingCharges ?? 0);
 
   const hasMto = itemRows.some(({ mtoSizes, sq }) =>
@@ -312,6 +315,18 @@ export default async function PrintOrderPage({
                     <td style={{ padding: "7px 14px", color: "#6b5a5d" }}>Sub Total</td>
                     <td style={{ padding: "7px 14px", textAlign: "right", color: "#1a0d10", fontWeight: 500 }}>₹{fmt(subtotal)}</td>
                   </tr>
+                  {discount > 0 && (
+                    <tr style={{ borderBottom: "1px solid #f4c5cf" }}>
+                      <td style={{ padding: "7px 14px", color: "#6b5a5d" }}>{discountLabel(order.discountType, order.discountValue)}</td>
+                      <td style={{ padding: "7px 14px", textAlign: "right", color: "#1a0d10", fontWeight: 500 }}>− ₹{fmt(discount)}</td>
+                    </tr>
+                  )}
+                  {gst > 0 && (
+                    <tr style={{ borderBottom: "1px solid #f4c5cf" }}>
+                      <td style={{ padding: "7px 14px", color: "#6b5a5d" }}>GST @{order.gstRate.toString()}%</td>
+                      <td style={{ padding: "7px 14px", textAlign: "right", color: "#1a0d10", fontWeight: 500 }}>₹{fmt(gst)}</td>
+                    </tr>
+                  )}
                   {shipping > 0 && (
                     <tr style={{ borderBottom: "1px solid #f4c5cf" }}>
                       <td style={{ padding: "7px 14px", color: "#6b5a5d" }}>Shipping</td>

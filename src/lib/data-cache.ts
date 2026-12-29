@@ -225,6 +225,8 @@ export function getCachedOrderDetail(id: string) {
           gstAmount: order.gstAmount.toString(),
           gstRate: order.gstRate.toString(),
           shippingCharges: order.shippingCharges.toString(),
+          discountValue: order.discountValue.toString(),
+          discountAmount: order.discountAmount.toString(),
           total: order.total.toString(),
           createdAt: order.createdAt.toISOString(),
           updatedAt: order.updatedAt.toISOString(),

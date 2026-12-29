@@ -262,7 +262,7 @@ async function loadRevenueSummaryRaw(
           TO_CHAR("createdAt", 'YYYY-MM-DD') AS period,
           SUM(total::float)                  AS revenue,
           SUM("gstAmount"::float)            AS gst,
-          SUM(subtotal::float)               AS base,
+          SUM((subtotal - "discountAmount")::float)               AS base,
           COUNT(*)::int                      AS orders
         FROM "Order"
         WHERE status = 'DELIVERED' AND "createdAt" >= ${cutoff}
@@ -276,7 +276,7 @@ async function loadRevenueSummaryRaw(
           TO_CHAR(DATE_TRUNC('week', "createdAt"), 'IYYY-"W"IW') AS period,
           SUM(total::float)                                       AS revenue,
           SUM("gstAmount"::float)                                AS gst,
-          SUM(subtotal::float)                                    AS base,
+          SUM((subtotal - "discountAmount")::float)                                    AS base,
           COUNT(*)::int                                           AS orders
         FROM "Order"
         WHERE status = 'DELIVERED' AND "createdAt" >= ${cutoff}
@@ -289,7 +289,7 @@ async function loadRevenueSummaryRaw(
         TO_CHAR("createdAt", 'YYYY-MM') AS period,
         SUM(total::float)               AS revenue,
         SUM("gstAmount"::float)         AS gst,
-        SUM(subtotal::float)            AS base,
+        SUM((subtotal - "discountAmount")::float)            AS base,
         COUNT(*)::int                   AS orders
       FROM "Order"
       WHERE status = 'DELIVERED' AND "createdAt" >= ${cutoff}

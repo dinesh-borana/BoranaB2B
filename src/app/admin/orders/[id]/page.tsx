@@ -7,6 +7,8 @@ import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/Card";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { StatusUpdater } from "./StatusUpdater";
 import { ShippingEditor } from "./ShippingEditor";
+import { DiscountEditor } from "./DiscountEditor";
+import { discountLabel } from "@/lib/order-totals";
 import { getCachedOrderDetail } from "@/lib/data-cache";
 
 export default async function AdminOrderDetailPage({
@@ -103,6 +105,18 @@ export default async function AdminOrderDetailPage({
           <CardBody className="flex flex-col gap-1.5 text-sm">
             <Row label="Total pieces" value={order.totalPieces.toString()} />
             <Row label="Subtotal" value={formatINR(order.subtotal)} />
+            {Number(order.discountAmount) > 0 && (
+              <>
+                <Row
+                  label={discountLabel(order.discountType, order.discountValue)}
+                  value={`− ${formatINR(order.discountAmount)}`}
+                />
+                <Row
+                  label="After discount"
+                  value={formatINR(Number(order.subtotal) - Number(order.discountAmount))}
+                />
+              </>
+            )}
             <Row
               label={`GST @${order.gstRate}%`}
               value={formatINR(order.gstAmount)}
@@ -124,6 +138,21 @@ export default async function AdminOrderDetailPage({
             <ShippingEditor
               orderId={order.id}
               current={Number(order.shippingCharges)}
+            />
+          </CardBody>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Discount</CardTitle>
+          </CardHeader>
+          <CardBody>
+            <DiscountEditor
+              orderId={order.id}
+              subtotal={Number(order.subtotal)}
+              gstRate={Number(order.gstRate)}
+              shipping={Number(order.shippingCharges)}
+              currentType={order.discountType}
+              currentValue={Number(order.discountValue)}
             />
           </CardBody>
         </Card>

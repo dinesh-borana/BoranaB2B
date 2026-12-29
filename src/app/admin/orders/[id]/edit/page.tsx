@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { prisma } from "@/lib/prisma";
+import { getSetting } from "@/lib/settings";
 import { EditOrderForm } from "./EditOrderForm";
 
 export default async function EditOrderPage({
@@ -11,12 +12,15 @@ export default async function EditOrderPage({
 }) {
   const { id } = await params;
 
-  const [order, products] = await Promise.all([
+  const [order, products, gstRate] = await Promise.all([
     prisma.order.findUnique({
       where: { id },
       select: {
         id: true,
         orderNumber: true,
+        shippingCharges: true,
+        discountType: true,
+        discountValue: true,
         items: {
           select: {
             productId: true,
@@ -41,6 +45,7 @@ export default async function EditOrderPage({
       },
       orderBy: { sku: "asc" },
     }),
+    getSetting("gst.rate").then((v) => Number(v || "3")),
   ]);
 
   if (!order) notFound();
@@ -62,6 +67,10 @@ export default async function EditOrderPage({
 
       <EditOrderForm
         orderId={order.id}
+        gstRate={gstRate}
+        shipping={Number(order.shippingCharges)}
+        discountType={order.discountType}
+        discountValue={Number(order.discountValue)}
         existingItems={order.items.map((i) => ({
           productId: i.productId ?? undefined,
           productName: i.productName,

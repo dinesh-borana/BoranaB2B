@@ -4,6 +4,7 @@ import { ChevronLeft, CheckCircle2 } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { formatINR, formatDateTime } from "@/lib/format";
 import { compareSize } from "@/lib/size";
+import { discountLabel } from "@/lib/order-totals";
 import { Card, CardBody } from "@/components/ui/Card";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { ORDER_STATUS_FLOW, ORDER_STATUS_LABEL } from "@/lib/order-status";
@@ -178,6 +179,12 @@ export default async function CustomerOrderDetailPage({
               <span>Subtotal</span>
               <span>{formatINR(order.subtotal)}</span>
             </div>
+            {Number(order.discountAmount) > 0 && (
+              <div className="flex justify-between text-emerald-700">
+                <span>{discountLabel(order.discountType, order.discountValue)}</span>
+                <span>− {formatINR(order.discountAmount)}</span>
+              </div>
+            )}
             <div className="flex justify-between text-stone-500">
               <span>GST @{order.gstRate.toString()}%</span>
               <span>{formatINR(order.gstAmount)}</span>

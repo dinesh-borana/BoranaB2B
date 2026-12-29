@@ -4,6 +4,7 @@ import { useActionState, useState, useMemo } from "react";
 import { Search, Plus, Trash2 } from "lucide-react";
 import { updateOrderItemsAction, type EditOrderState } from "./actions";
 import { formatINR } from "@/lib/format";
+import { computeOrderTotals, discountLabel, type DiscountType } from "@/lib/order-totals";
 
 type ProductSize = { id: string; size: string; stockStatus: string };
 type Product = { id: string; name: string; sku: string; price: number; sizes: ProductSize[] };
@@ -24,8 +25,6 @@ type ManualLine = {
 };
 
 type OrderLine = ProductLine | ManualLine;
-
-const GST_RATE = 3;
 
 function lineKey(line: OrderLine) {
   return line.kind === "product" ? line.product.id : `manual:${line.productName}`;
@@ -51,10 +50,18 @@ function isMTO(line: OrderLine, size: string): boolean {
 
 export function EditOrderForm({
   orderId,
+  gstRate,
+  shipping,
+  discountType,
+  discountValue,
   existingItems,
   products,
 }: {
   orderId: string;
+  gstRate: number;
+  shipping: number;
+  discountType: DiscountType | null;
+  discountValue: number;
   existingItems: {
     productId?: string;
     productName: string;
@@ -134,8 +141,13 @@ export function EditOrderForm({
     const pcs = Object.values(l.sizeQtys).reduce((a, b) => a + b, 0);
     return sum + pcs * lineUnitPrice(l);
   }, 0);
-  const gstAmount = +((subtotal * GST_RATE) / 100).toFixed(2);
-  const total = +(subtotal + gstAmount).toFixed(2);
+  const { discountAmount, gstAmount, total } = computeOrderTotals({
+    subtotal,
+    gstRate,
+    discountType,
+    discountValue,
+    shipping,
+  });
   const totalPieces = lines.reduce(
     (sum, l) => sum + Object.values(l.sizeQtys).reduce((a, b) => a + b, 0),
     0,
@@ -284,10 +296,22 @@ export function EditOrderForm({
               <span>Subtotal</span>
               <span>{formatINR(subtotal)}</span>
             </div>
+            {discountAmount > 0 && (
+              <div className="flex justify-between text-stone-600">
+                <span>{discountLabel(discountType, discountValue)}</span>
+                <span>− {formatINR(discountAmount)}</span>
+              </div>
+            )}
             <div className="flex justify-between text-stone-600">
-              <span>GST @{GST_RATE}%</span>
+              <span>GST @{gstRate}%</span>
               <span>{formatINR(gstAmount)}</span>
             </div>
+            {shipping > 0 && (
+              <div className="flex justify-between text-stone-600">
+                <span>Shipping charges</span>
+                <span>{formatINR(shipping)}</span>
+              </div>
+            )}
             <div className="mt-1 flex justify-between border-t border-stone-100 pt-2 font-semibold text-stone-900">
               <span>Total</span>
               <span>{formatINR(total)}</span>

@@ -6,6 +6,7 @@ import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getSetting } from "@/lib/settings";
+import { computeOrderTotals } from "@/lib/order-totals";
 
 const lineSchema = z.object({
   productId: z.string().optional(),
@@ -58,11 +59,11 @@ export async function updateOrderItemsAction(
     getSetting("gst.rate").then((v) => Number(v || "3")),
     prisma.order.findUnique({
       where: { id: parsed.orderId },
-      select: { shippingCharges: true },
+      select: { shippingCharges: true, discountType: true, discountValue: true },
     }),
   ]);
 
-  const shipping = Number(existingOrder?.shippingCharges ?? 0);
+  if (!existingOrder) return { error: "Order not found." };
 
   const subtotal = validLines.reduce((sum, l) => {
     const pieces = Object.values(l.sizeQuantities).reduce((a, b) => a + b, 0);
@@ -72,8 +73,14 @@ export async function updateOrderItemsAction(
     (sum, l) => sum + Object.values(l.sizeQuantities).reduce((a, b) => a + b, 0),
     0,
   );
-  const gstAmount = +((subtotal * gstRate) / 100).toFixed(2);
-  const total = +(subtotal + gstAmount + shipping).toFixed(2);
+  // A percentage discount follows the new subtotal; a fixed one stays as it is
+  const { discountAmount, gstAmount, total } = computeOrderTotals({
+    subtotal,
+    gstRate,
+    discountType: existingOrder.discountType,
+    discountValue: Number(existingOrder.discountValue),
+    shipping: Number(existingOrder.shippingCharges),
+  });
 
   await prisma.$transaction([
     prisma.orderItem.deleteMany({ where: { orderId: parsed.orderId } }),
@@ -93,7 +100,7 @@ export async function updateOrderItemsAction(
     }),
     prisma.order.update({
       where: { id: parsed.orderId },
-      data: { subtotal, gstRate, gstAmount, total, totalPieces },
+      data: { subtotal, discountAmount, gstRate, gstAmount, total, totalPieces },
     }),
   ]);
 
