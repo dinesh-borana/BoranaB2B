@@ -4,7 +4,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ORDER_STATUS_LABEL } from "@/lib/order-status";
 import { OrdersListClient } from "./OrdersListClient";
-import { getCachedOrders } from "@/lib/data-cache";
+import { getOrdersList } from "@/lib/data-cache";
 import type { OrderStatus } from "@prisma/client";
 
 export const metadata = { title: "Orders · Admin" };
@@ -24,7 +24,7 @@ export default async function AdminOrdersPage({
       ? (params.status as OrderStatus)
       : undefined;
 
-  const orders = await getCachedOrders(whereStatus ?? "", params.q).catch(() => []);
+  const orders = await getOrdersList(whereStatus ?? "", params.q).catch(() => []);
 
   const allStatuses: Array<{ label: string; value: string }> = [
     { label: "All", value: "" },

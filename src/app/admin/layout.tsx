@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { AdminSidebar } from "@/components/admin/AdminSidebar";
+import { AdminNavPreloader } from "@/components/admin/AdminNavPreloader";
 import { AdminTopBar } from "@/components/admin/AdminTopBar";
 
 export default async function AdminLayout({
@@ -14,6 +15,7 @@ export default async function AdminLayout({
 
   return (
     <div className="flex h-dvh overflow-hidden" style={{ background: "var(--background)" }}>
+      <AdminNavPreloader />
       <AdminSidebar />
       <div className="flex min-w-0 flex-1 flex-col md:ml-64">
         <AdminTopBar />

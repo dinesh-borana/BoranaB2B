@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ShieldCheck, Plus } from "lucide-react";
-import { getCachedAdminsList } from "@/lib/data-cache";
+import { getAdminsList } from "@/lib/data-cache";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Card, CardBody } from "@/components/ui/Card";
 import { ALL_PERMISSIONS } from "./permissions";
@@ -8,7 +8,7 @@ import { ALL_PERMISSIONS } from "./permissions";
 export const metadata = { title: "Admins · Admin" };
 
 export default async function AdminsPage() {
-  const admins = await getCachedAdminsList();
+  const admins = await getAdminsList();
 
   return (
     <div className="flex flex-col gap-4">

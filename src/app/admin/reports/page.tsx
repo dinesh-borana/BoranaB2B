@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { getCachedParties } from "@/lib/data-cache";
+import { getPartiesList } from "@/lib/data-cache";
 import { formatINR } from "@/lib/format";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/Card";
@@ -119,11 +119,11 @@ async function loadOverviewRaw() {
         _count: true,
         orderBy: { _count: { status: "desc" } },
       }),
-      prisma.$queryRaw<{ month: string; revenue: number; orders: bigint }[]>`
+      prisma.$queryRaw<{ month: string; revenue: number; orders: number }[]>`
         SELECT
           TO_CHAR("createdAt", 'YYYY-MM') AS month,
           SUM(total)::float               AS revenue,
-          COUNT(*)                        AS orders
+          COUNT(*)::int                   AS orders
         FROM "Order"
         WHERE "createdAt" >= NOW() - INTERVAL '6 months'
           AND status = 'DELIVERED'
@@ -167,12 +167,14 @@ async function loadOverviewRaw() {
   }
 }
 
+// Counts are cast to int in SQL: Postgres returns COUNT/SUM as BigInt, which
+// unstable_cache cannot store, so nothing here was ever cached.
 type ProductRow = {
   product_name: string;
   product_id: string | null;
-  total_pieces: bigint;
+  total_pieces: number;
   total_revenue: number;
-  order_count: bigint;
+  order_count: number;
 };
 
 async function loadTopProductsRaw(period: string): Promise<ProductRow[]> {
@@ -182,9 +184,9 @@ async function loadTopProductsRaw(period: string): Promise<ProductRow[]> {
       SELECT
         COALESCE(p."sku", oi."productName") AS product_name,
         oi."productId"                       AS product_id,
-        SUM(oi.pieces)                       AS total_pieces,
+        SUM(oi.pieces)::int                  AS total_pieces,
         SUM(oi."lineTotal"::float)           AS total_revenue,
-        COUNT(DISTINCT o.id)                 AS order_count
+        COUNT(DISTINCT o.id)::int            AS order_count
       FROM "OrderItem" oi
       JOIN "Order" o ON o.id = oi."orderId"
       LEFT JOIN "Product" p ON p.id = oi."productId"
@@ -203,8 +205,8 @@ type CustomerRow = {
   owner_name: string;
   city: string | null;
   total_revenue: number;
-  order_count: bigint;
-  total_pieces: bigint;
+  order_count: number;
+  total_pieces: number;
 };
 
 async function loadTopCustomersRaw(): Promise<CustomerRow[]> {
@@ -216,8 +218,8 @@ async function loadTopCustomersRaw(): Promise<CustomerRow[]> {
         p."ownerName"       AS owner_name,
         p.city,
         SUM(o.total::float) AS total_revenue,
-        COUNT(o.id)         AS order_count,
-        SUM(o."totalPieces") AS total_pieces
+        COUNT(o.id)::int    AS order_count,
+        SUM(o."totalPieces")::int AS total_pieces
       FROM "Order" o
       JOIN "Party" p ON p.id = o."partyId"
       WHERE o.status = 'DELIVERED'
@@ -233,7 +235,7 @@ type RevRow = {
   revenue: number;
   gst: number;
   base: number;
-  orders: bigint;
+  orders: number;
 };
 
 async function loadRevenueSummaryRaw(
@@ -261,7 +263,7 @@ async function loadRevenueSummaryRaw(
           SUM(total::float)                  AS revenue,
           SUM("gstAmount"::float)            AS gst,
           SUM(subtotal::float)               AS base,
-          COUNT(*)                           AS orders
+          COUNT(*)::int                      AS orders
         FROM "Order"
         WHERE status = 'DELIVERED' AND "createdAt" >= ${cutoff}
         GROUP BY period ORDER BY period ASC
@@ -275,7 +277,7 @@ async function loadRevenueSummaryRaw(
           SUM(total::float)                                       AS revenue,
           SUM("gstAmount"::float)                                AS gst,
           SUM(subtotal::float)                                    AS base,
-          COUNT(*)                                                AS orders
+          COUNT(*)::int                                           AS orders
         FROM "Order"
         WHERE status = 'DELIVERED' AND "createdAt" >= ${cutoff}
         GROUP BY period ORDER BY period ASC
@@ -288,7 +290,7 @@ async function loadRevenueSummaryRaw(
         SUM(total::float)               AS revenue,
         SUM("gstAmount"::float)         AS gst,
         SUM(subtotal::float)            AS base,
-        COUNT(*)                        AS orders
+        COUNT(*)::int                   AS orders
       FROM "Order"
       WHERE status = 'DELIVERED' AND "createdAt" >= ${cutoff}
       GROUP BY period ORDER BY period ASC
@@ -371,7 +373,7 @@ export default async function AdminReportsPage({
       getCachedTopProducts(period),
       cachedTopCustomers(),
       getCachedRevenueSummary(rev),
-      getCachedParties().catch(() => []),
+      getPartiesList().catch(() => []),
     ]);
 
   const partyReport = params.party
@@ -760,7 +762,9 @@ export default async function AdminReportsPage({
         </CardHeader>
         <CardBody className="flex flex-col gap-4">
           <Suspense fallback={null}>
-            <PartyPicker parties={allParties} selectedId={params.party} />
+            <PartyPicker
+              parties={allParties.map((p) => ({ id: p.id, shopName: p.shopName, mobile: p.mobile }))}
+              selectedId={params.party} />
           </Suspense>
 
           {!partyReport && (

@@ -121,6 +121,7 @@ export function AdminTopBar({ title }: { title?: string }) {
                 <li key={item.href}>
                   <Link
                     href={item.href}
+                    prefetch={true}
                     className={cn(
                       "flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition-all duration-150",
                       active

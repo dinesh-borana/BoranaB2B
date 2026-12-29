@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Plus, Upload, Tag } from "lucide-react";
-import { getCachedCategories, getCachedProductsList } from "@/lib/data-cache";
+import { getCachedCategories, getProductsList } from "@/lib/data-cache";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { ProductsBrowser } from "./ProductsBrowser";
@@ -16,7 +16,7 @@ export default async function AdminProductsPage({
 
   const [products, categories] = await Promise.all([
     // Search (q) is filtered instantly in the browser; only category is server-side.
-    getCachedProductsList(undefined, cat).catch(() => []),
+    getProductsList(cat).catch(() => []),
     getCachedCategories().catch(() => []),
   ]);
 

@@ -8,16 +8,18 @@ export function NavigationProgress() {
   const pathname = usePathname();
   const prevPathname = useRef(pathname);
   const timerRef = useRef<number | undefined>(undefined);
+  const showTimerRef = useRef<number | undefined>(undefined);
 
   // Hide loader when new route is ready
   useEffect(() => {
     if (prevPathname.current === pathname) return;
     prevPathname.current = pathname;
+    window.clearTimeout(showTimerRef.current);
     window.clearTimeout(timerRef.current);
     setLoading(false);
   }, [pathname]);
 
-  // Show loader immediately on any same-site link click
+  // Show loader on any same-site link click, unless the page opens right away
   useEffect(() => {
     const handleClick = (e: MouseEvent) => {
       const anchor = (e.target as Element).closest("a[href]") as HTMLAnchorElement | null;
@@ -31,8 +33,9 @@ export function NavigationProgress() {
         return;
       }
 
+      window.clearTimeout(showTimerRef.current);
       window.clearTimeout(timerRef.current);
-      setLoading(true);
+      showTimerRef.current = window.setTimeout(() => setLoading(true), 150);
       // Failsafe — hide after 10s if navigation somehow stalls
       timerRef.current = window.setTimeout(() => setLoading(false), 10_000);
     };

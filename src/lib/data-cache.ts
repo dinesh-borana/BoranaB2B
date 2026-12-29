@@ -12,183 +12,157 @@ export const getCachedCategories = unstable_cache(
 );
 
 // ---------------------------------------------------------------------------
-// Dashboard stats — 7 parallel queries, cache for 60 s
+// Admin section lists (dashboard, orders, parties, products, admins)
+//
+// Deliberately not cached on the server: the admin sidebar preloads these pages
+// in the browser, and a server cache would hand it an old copy first (new
+// customer orders missing). The database is in the same region, so it is fast.
 // ---------------------------------------------------------------------------
-export const getCachedDashboardStats = unstable_cache(
-  async () => {
-    const [
-      totalOrders,
-      pendingOrders,
-      totalParties,
-      totalProducts,
-      totalAdmins,
-      recentOrders,
-      revenueResult,
-    ] = await Promise.all([
-      prisma.order.count({ where: { deletedAt: null } }),
-      prisma.order.count({ where: { deletedAt: null, status: { in: ["PENDING", "CONFIRMED", "PACKING"] } } }),
-      prisma.party.count({ where: { isActive: true, deletedAt: null } }),
-      prisma.product.count({ where: { isActive: true, deletedAt: null } }),
-      prisma.user.count({ where: { role: "ADMIN" } }),
-      prisma.order.findMany({
-        take: 5,
-        where: { deletedAt: null },
-        orderBy: { createdAt: "desc" },
-        select: {
-          id: true,
-          orderNumber: true,
-          status: true,
-          total: true,
-          totalPieces: true,
-          createdAt: true,
-          guestName: true,
-          guestShopName: true,
-          party: { select: { shopName: true } },
-        },
-      }),
-      prisma.order.aggregate({ _sum: { total: true }, where: { status: "DELIVERED", deletedAt: null } }),
-    ]);
+export async function getDashboardStats() {
+  const [
+    totalOrders,
+    pendingOrders,
+    totalParties,
+    totalProducts,
+    totalAdmins,
+    recentOrders,
+    revenueResult,
+  ] = await Promise.all([
+    prisma.order.count({ where: { deletedAt: null } }),
+    prisma.order.count({ where: { deletedAt: null, status: { in: ["PENDING", "CONFIRMED", "PACKING"] } } }),
+    prisma.party.count({ where: { isActive: true, deletedAt: null } }),
+    prisma.product.count({ where: { isActive: true, deletedAt: null } }),
+    prisma.user.count({ where: { role: "ADMIN" } }),
+    prisma.order.findMany({
+      take: 5,
+      where: { deletedAt: null },
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        orderNumber: true,
+        status: true,
+        total: true,
+        totalPieces: true,
+        createdAt: true,
+        guestName: true,
+        guestShopName: true,
+        party: { select: { shopName: true } },
+      },
+    }),
+    prisma.order.aggregate({ _sum: { total: true }, where: { status: "DELIVERED", deletedAt: null } }),
+  ]);
 
-    return {
-      totalOrders,
-      pendingOrders,
-      totalParties,
-      totalProducts,
-      totalAdmins,
-      recentOrders: recentOrders.map((o) => ({
-        id: o.id,
-        orderNumber: o.orderNumber,
-        status: o.status,
-        total: o.total.toString(),
-        totalPieces: o.totalPieces,
-        createdAt: o.createdAt.toISOString(),
-        displayName:
-          o.party?.shopName ?? o.guestShopName ?? o.guestName ?? "Guest",
-      })),
-      totalRevenue: (revenueResult._sum.total ?? 0).toString(),
-    };
-  },
-  ["dashboard-stats"],
-  { revalidate: 60, tags: ["admin-stats"] },
-);
-
-// ---------------------------------------------------------------------------
-// Orders list — per (status, q) key, 30 s TTL
-// ---------------------------------------------------------------------------
-export function getCachedOrders(status?: OrderStatus | "", q?: string) {
-  return unstable_cache(
-    async () => {
-      const orders = await prisma.order.findMany({
-        where: {
-          deletedAt: null,
-          ...(status ? { status: status as OrderStatus } : {}),
-          ...(q
-            ? {
-                OR: [
-                  { orderNumber: { contains: q, mode: "insensitive" } },
-                  { party: { shopName: { contains: q, mode: "insensitive" } } },
-                  { guestName: { contains: q, mode: "insensitive" } },
-                  { guestShopName: { contains: q, mode: "insensitive" } },
-                ],
-              }
-            : {}),
-        },
-        select: {
-          id: true,
-          orderNumber: true,
-          status: true,
-          total: true,
-          totalPieces: true,
-          createdAt: true,
-          guestName: true,
-          guestShopName: true,
-          party: { select: { shopName: true } },
-        },
-        orderBy: { createdAt: "desc" },
-      });
-      return orders.map((o) => ({
-        id: o.id,
-        orderNumber: o.orderNumber,
-        status: o.status,
-        total: o.total.toString(),
-        totalPieces: o.totalPieces,
-        createdAt: o.createdAt.toISOString(),
-        displayName:
-          o.party?.shopName ?? o.guestShopName ?? o.guestName ?? "Guest",
-      }));
-    },
-    ["orders-list", status ?? "", q ?? ""],
-    { revalidate: 30, tags: ["orders"] },
-  )();
+  return {
+    totalOrders,
+    pendingOrders,
+    totalParties,
+    totalProducts,
+    totalAdmins,
+    recentOrders: recentOrders.map((o) => ({
+      id: o.id,
+      orderNumber: o.orderNumber,
+      status: o.status,
+      total: o.total.toString(),
+      totalPieces: o.totalPieces,
+      createdAt: o.createdAt.toISOString(),
+      displayName:
+        o.party?.shopName ?? o.guestShopName ?? o.guestName ?? "Guest",
+    })),
+    totalRevenue: (revenueResult._sum.total ?? 0).toString(),
+  };
 }
 
 // ---------------------------------------------------------------------------
-// Parties list — per q key, 30 s TTL
+// Orders list
 // ---------------------------------------------------------------------------
-export function getCachedParties(q?: string) {
-  return unstable_cache(
-    async () => {
-      const parties = await prisma.party.findMany({
-        where: {
-          deletedAt: null,
-          ...(q
-            ? {
-                OR: [
-                  { shopName: { contains: q, mode: "insensitive" } },
-                  { ownerName: { contains: q, mode: "insensitive" } },
-                  { mobile: { contains: q } },
-                  { city: { contains: q, mode: "insensitive" } },
-                ],
-              }
-            : {}),
-        },
-        include: { _count: { select: { orders: true } } },
-        orderBy: { shopName: "asc" },
-      });
-      return parties;
+export async function getOrdersList(status?: OrderStatus | "", q?: string) {
+  const orders = await prisma.order.findMany({
+    where: {
+      deletedAt: null,
+      ...(status ? { status: status as OrderStatus } : {}),
+      ...(q
+        ? {
+            OR: [
+              { orderNumber: { contains: q, mode: "insensitive" } },
+              { party: { shopName: { contains: q, mode: "insensitive" } } },
+              { guestName: { contains: q, mode: "insensitive" } },
+              { guestShopName: { contains: q, mode: "insensitive" } },
+            ],
+          }
+        : {}),
     },
-    ["parties-list", q ?? ""],
-    { revalidate: 30, tags: ["parties"] },
-  )();
+    select: {
+      id: true,
+      orderNumber: true,
+      status: true,
+      total: true,
+      totalPieces: true,
+      createdAt: true,
+      guestName: true,
+      guestShopName: true,
+      party: { select: { shopName: true } },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+  return orders.map((o) => ({
+    id: o.id,
+    orderNumber: o.orderNumber,
+    status: o.status,
+    total: o.total.toString(),
+    totalPieces: o.totalPieces,
+    createdAt: o.createdAt.toISOString(),
+    displayName:
+      o.party?.shopName ?? o.guestShopName ?? o.guestName ?? "Guest",
+  }));
 }
 
 // ---------------------------------------------------------------------------
-// Products list — per (q, cat) key, 30 s TTL
+// Parties list
 // ---------------------------------------------------------------------------
-export function getCachedProductsList(q?: string, cat?: string) {
-  return unstable_cache(
-    async () => {
-      const products = await prisma.product.findMany({
-        where: {
-          deletedAt: null,
-          ...(q
-            ? {
-                OR: [
-                  { name: { contains: q, mode: "insensitive" } },
-                  { sku: { contains: q, mode: "insensitive" } },
-                ],
-              }
-            : {}),
-          ...(cat ? { categories: { some: { slug: cat } } } : {}),
-        },
-        include: {
-          categories: true,
-          images: { where: { isMain: true }, take: 1 },
-          _count: { select: { sizes: true } },
-        },
-        orderBy: { createdAt: "desc" },
-      });
-      return products.map((p) => ({
-        ...p,
-        price: p.price.toString(),
-        mrp: p.mrp?.toString() ?? null,
-        createdAt: p.createdAt.toISOString(),
-        updatedAt: p.updatedAt.toISOString(),
-      }));
+export async function getPartiesList(q?: string) {
+  const parties = await prisma.party.findMany({
+    where: {
+      deletedAt: null,
+      ...(q
+        ? {
+            OR: [
+              { shopName: { contains: q, mode: "insensitive" } },
+              { ownerName: { contains: q, mode: "insensitive" } },
+              { mobile: { contains: q } },
+              { city: { contains: q, mode: "insensitive" } },
+            ],
+          }
+        : {}),
     },
-    ["products-list", q ?? "", cat ?? ""],
-    { revalidate: 30, tags: ["products"] },
-  )();
+    include: { _count: { select: { orders: true } } },
+    orderBy: { shopName: "asc" },
+  });
+  return parties;
+}
+
+// ---------------------------------------------------------------------------
+// Products list — only the fields the grid shows, to keep the page light
+// ---------------------------------------------------------------------------
+export async function getProductsList(cat?: string) {
+  const products = await prisma.product.findMany({
+    where: {
+      deletedAt: null,
+      ...(cat ? { categories: { some: { slug: cat } } } : {}),
+    },
+    select: {
+      id: true,
+      sku: true,
+      name: true,
+      price: true,
+      isActive: true,
+      variantGroupId: true,
+      categories: { select: { id: true, name: true } },
+      images: { where: { isMain: true }, take: 1, select: { url: true } },
+      _count: { select: { sizes: true } },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+  return products.map((p) => ({ ...p, price: p.price.toString() }));
 }
 
 // ---------------------------------------------------------------------------
@@ -357,19 +331,15 @@ export const getCachedColorLinkOptions = unstable_cache(
 );
 
 // ---------------------------------------------------------------------------
-// Admins list — 60 s TTL
+// Admins list
 // ---------------------------------------------------------------------------
-export const getCachedAdminsList = unstable_cache(
-  async () => {
-    return prisma.user.findMany({
-      where: { role: "ADMIN" },
-      orderBy: { createdAt: "asc" },
-      select: { id: true, name: true, mobile: true, permissions: true, createdAt: true },
-    });
-  },
-  ["admins-list"],
-  { revalidate: 60, tags: ["admins"] },
-);
+export async function getAdminsList() {
+  return prisma.user.findMany({
+    where: { role: "ADMIN" },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, name: true, mobile: true, permissions: true, createdAt: true },
+  });
+}
 
 // ---------------------------------------------------------------------------
 // Party detail — per id, 30 s TTL

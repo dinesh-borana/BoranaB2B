@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Plus, Users } from "lucide-react";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { getCachedParties } from "@/lib/data-cache";
+import { getPartiesList } from "@/lib/data-cache";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
@@ -16,7 +16,7 @@ export default async function AdminPartiesPage({
 }) {
   const { q } = await searchParams;
 
-  const parties = await getCachedParties(q).catch(() => []);
+  const parties = await getPartiesList(q).catch(() => []);
 
   return (
     <div className="flex flex-col gap-4">

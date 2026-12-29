@@ -1,8 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { usePathname } from "next/navigation";
 import {
   LayoutDashboard,
   ClipboardList,
@@ -33,11 +32,6 @@ const NAV = [
 
 export function AdminSidebar() {
   const pathname = usePathname() ?? "";
-  const router = useRouter();
-
-  useEffect(() => {
-    NAV.forEach((item) => router.prefetch(item.href));
-  }, [router]);
 
   return (
     <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 md:left-0 md:z-20 bg-admin-800">
@@ -53,6 +47,7 @@ export function AdminSidebar() {
               <li key={item.href} className="animate-slide-left">
                 <Link
                   href={item.href}
+                  prefetch={true}
                   className={cn(
                     "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200",
                     active

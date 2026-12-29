@@ -11,12 +11,12 @@ import { formatINR, relativeTime } from "@/lib/format";
 import { Card, CardBody } from "@/components/ui/Card";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { getCachedDashboardStats } from "@/lib/data-cache";
+import { getDashboardStats } from "@/lib/data-cache";
 
 export const metadata = { title: "Dashboard · Admin" };
 
 export default async function AdminDashboardPage() {
-  const s = await getCachedDashboardStats().catch(() => ({
+  const s = await getDashboardStats().catch(() => ({
     totalOrders: 0,
     pendingOrders: 0,
     totalParties: 0,

@@ -58,6 +58,14 @@ export function CategoryManager({ initial }: { initial: CategoryRow[] }) {
   const [listError, setListError] = useState("");
   const [drag, setDrag] = useState<Drag | null>(null);
 
+  // The page can be refreshed in the background: take over the newer list,
+  // unless this screen is in the middle of its own change.
+  const [seenInitial, setSeenInitial] = useState(initial);
+  if (initial !== seenInitial) {
+    setSeenInitial(initial);
+    if (!loading && !drag) setCategories(initial);
+  }
+
   const listRef = useRef<HTMLDivElement>(null);
   const stopDragRef = useRef<(() => void) | null>(null);
 
