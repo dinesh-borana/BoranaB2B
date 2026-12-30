@@ -49,7 +49,8 @@ export default async function AdminPartyDetailPage({
           <Info label="Mobile" value={party.mobile} />
           {party.altMobile && <Info label="Alt. mobile" value={party.altMobile} />}
           {party.email && <Info label="Email" value={party.email} />}
-          {party.city && (
+          <Info label="Address" value={party.address} />
+          {(party.city || party.pincode) && (
             <Info
               label="Location"
               value={[party.city, party.state, party.pincode]

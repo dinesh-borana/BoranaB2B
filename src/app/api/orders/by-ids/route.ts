@@ -21,7 +21,6 @@ export async function GET(req: NextRequest) {
         totalPieces: true,
         total: true,
         shippingCharges: true,
-        guestName: true,
         createdAt: true,
       },
       orderBy: { createdAt: "desc" },

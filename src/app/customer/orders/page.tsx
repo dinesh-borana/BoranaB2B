@@ -16,7 +16,6 @@ type OrderSummary = {
   totalPieces: number;
   total: string;
   shippingCharges: string;
-  guestName: string | null;
   createdAt: string;
 };
 

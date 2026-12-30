@@ -145,10 +145,12 @@ export function PartyForm({ initial, hasLogin, currentPassword }: { initial?: In
       };
       const fd = new FormData();
       fd.set("payload", JSON.stringify(payload));
-      if (initial?.id) {
-        await updateParty(initial.id, fd);
-      } else {
-        await createParty(fd);
+      const result = initial?.id
+        ? await updateParty(initial.id, fd)
+        : await createParty(fd);
+      if (result?.error) {
+        setError(result.error);
+        setLoading(false);
       }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Something went wrong");

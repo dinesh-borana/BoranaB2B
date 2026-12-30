@@ -185,18 +185,19 @@ export default async function PrintOrderPage({
               <div style={{ fontSize: 13.5, fontWeight: 700, color: "#1a0d10", marginBottom: 3 }}>
                 {order.party?.shopName ?? order.guestName ?? "Guest"}
               </div>
-              {order.party?.ownerName && (
-                <div style={{ fontSize: 12, color: "#4a3035", marginBottom: 2 }}>{order.party.ownerName}</div>
+              {order.party && (order.guestName ?? order.party.ownerName) !== order.party.shopName && (
+                <div style={{ fontSize: 12, color: "#4a3035", marginBottom: 2 }}>{order.guestName ?? order.party.ownerName}</div>
               )}
               {(order.party?.address || order.party?.city || order.guestAddress) && (
                 <div style={{ fontSize: 11, color: "#6b5a5d", marginBottom: 2, lineHeight: 1.5 }}>
-                  {order.party
+                  {/* An address given with the order wins over the party's own */}
+                  {order.party && !order.guestAddress
                     ? [order.party.address, order.party.city, order.party.state, order.party.pincode].filter(Boolean).join(", ")
                     : [order.guestAddress, order.guestPincode].filter(Boolean).join(", ")}
                 </div>
               )}
-              {(order.party?.mobile ?? order.guestMobile) && (
-                <div style={{ fontSize: 11, color: "#4a3035", marginBottom: 2 }}>Contact: {order.party?.mobile ?? order.guestMobile}</div>
+              {(order.guestMobile ?? order.party?.mobile) && (
+                <div style={{ fontSize: 11, color: "#4a3035", marginBottom: 2 }}>Contact: {order.guestMobile ?? order.party?.mobile}</div>
               )}
               {order.party?.gstin && (
                 <div style={{ fontSize: 11, color: "#4a3035" }}>GSTIN: <span style={{ fontWeight: 600 }}>{order.party.gstin}</span></div>

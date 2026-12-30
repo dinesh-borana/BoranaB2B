@@ -75,7 +75,9 @@ export default async function AdminOrderDetailPage({
             </div>
             {order.party ? (
               <>
-                <p className="text-stone-600">{order.party.ownerName}</p>
+                {order.party.ownerName !== order.party.shopName && (
+                  <p className="text-stone-600">{order.party.ownerName}</p>
+                )}
                 <p className="text-stone-500">{order.party.mobile}</p>
                 {order.party.city && (
                   <p className="text-stone-500">
@@ -86,6 +88,13 @@ export default async function AdminOrderDetailPage({
                 )}
                 {order.party.gstin && (
                   <p className="text-stone-500">GSTIN: {order.party.gstin}</p>
+                )}
+                {order.guestAddress && (
+                  <div className="mt-1 border-t border-stone-100 pt-2 text-stone-600">
+                    <p className="text-xs font-medium text-stone-500">Deliver to</p>
+                    <p>{[order.guestName, order.guestMobile].filter(Boolean).join(" · ")}</p>
+                    <p>{[order.guestAddress, order.guestPincode].filter(Boolean).join(", ")}</p>
+                  </div>
                 )}
               </>
             ) : (

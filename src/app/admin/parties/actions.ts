@@ -6,6 +6,8 @@ import { z } from "zod";
 import bcrypt from "bcryptjs";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { normalizeMobile } from "@/lib/customer-details";
+import { findMobileOwner, lockMobile } from "@/lib/party-accounts";
 
 const partySchema = z.object({
   shopName: z.string().min(1).max(200),
@@ -28,7 +30,18 @@ async function checkAdmin() {
   if (session?.user.role !== "ADMIN") throw new Error("Unauthorized");
 }
 
-export async function createParty(formData: FormData) {
+// Returned, not thrown: Next.js hides thrown messages on the live site
+export type PartySaveResult = { error: string } | undefined;
+
+function mobileTakenError(owner: { ownerName: string; mobile: string; isDeleted: boolean }) {
+  return {
+    error: owner.isDeleted
+      ? `${owner.mobile} belongs to ${owner.ownerName}, who is in the recycle bin. Restore that party instead.`
+      : `A party with mobile ${owner.mobile} already exists (${owner.ownerName}).`,
+  };
+}
+
+export async function createParty(formData: FormData): Promise<PartySaveResult> {
   await checkAdmin();
   const raw = JSON.parse(formData.get("payload")?.toString() ?? "{}");
   const data = partySchema.parse(raw);
@@ -36,11 +49,16 @@ export async function createParty(formData: FormData) {
   if (data.createLogin && data.loginPassword) {
     const existing = await prisma.user.findUnique({ where: { mobile: data.mobile } });
     if (existing) {
-      throw new Error(`A login with mobile ${data.mobile} already exists. Use a different mobile number or skip creating a login.`);
+      return { error: `A login with mobile ${data.mobile} already exists. Use a different mobile number or skip creating a login.` };
     }
   }
 
-  const party = await prisma.$transaction(async (tx) => {
+  const mobileKey = normalizeMobile(data.mobile);
+  const result = await prisma.$transaction(async (tx) => {
+    await lockMobile(tx, mobileKey);
+    const owner = await findMobileOwner(tx, mobileKey);
+    if (owner) return mobileTakenError(owner);
+
     const newParty = await tx.party.create({
       data: {
         shopName: data.shopName,
@@ -74,12 +92,13 @@ export async function createParty(formData: FormData) {
       );
     }
 
-    return newParty;
+    return { id: newParty.id };
   });
+  if ("error" in result) return result;
 
   revalidateTag("admin-stats", {});
   revalidatePath("/admin/parties");
-  redirect(`/admin/parties/${party.id}`);
+  redirect(`/admin/parties/${result.id}`);
 }
 
 export async function deleteParty(partyId: string) {
@@ -91,10 +110,20 @@ export async function deleteParty(partyId: string) {
   redirect("/admin/parties");
 }
 
-export async function updateParty(partyId: string, formData: FormData) {
+export async function updateParty(partyId: string, formData: FormData): Promise<PartySaveResult> {
   await checkAdmin();
   const raw = JSON.parse(formData.get("payload")?.toString() ?? "{}");
   const data = partySchema.parse(raw);
+
+  const mobileKey = normalizeMobile(data.mobile);
+  const current = await prisma.party.findUnique({
+    where: { id: partyId },
+    select: { mobile: true },
+  });
+  if (current && normalizeMobile(current.mobile) !== mobileKey) {
+    const owner = await findMobileOwner(prisma, mobileKey, partyId);
+    if (owner) return mobileTakenError(owner);
+  }
 
   await prisma.party.update({
     where: { id: partyId },

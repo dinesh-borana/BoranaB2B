@@ -1,9 +1,22 @@
 "use server";
 
+import { revalidateTag } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getSetting } from "@/lib/settings";
+import {
+  maskAddress,
+  maskName,
+  maskPincode,
+  normalizeMobile,
+} from "@/lib/customer-details";
+import {
+  fillPartyCity,
+  findPartyByMobile,
+  getOrCreateParty,
+} from "@/lib/party-accounts";
 
 const lineSchema = z.object({
   productId: z.string(),
@@ -27,6 +40,8 @@ const payloadSchema = z.object({
 
 export type PlaceOrderState = {
   error?: string;
+  /** Mobile whose saved details can no longer be used; ask for them instead. */
+  savedUnavailable?: string;
   fieldErrors?: {
     guestName?: string;
     guestMobile?: string;
@@ -34,6 +49,39 @@ export type PlaceOrderState = {
     guestPincode?: string;
   };
 };
+
+export type SavedDetails = { name: string; address: string; pincode: string };
+
+/** The party's details, when it has everything an order needs. */
+async function findSavedParty(mobile: string) {
+  const party = await findPartyByMobile(mobile);
+  const address = party?.address?.trim() ?? "";
+  const pincode = party?.pincode?.trim() ?? "";
+  if (!party || address.length < 3 || !/^\d{6}$/.test(pincode)) return null;
+  return {
+    name: party.ownerName,
+    address,
+    // The order shows the full place, as the pincode alone does not name it
+    fullAddress: [address, party.city, party.state].filter(Boolean).join(", "),
+    pincode,
+  };
+}
+
+/**
+ * Checkout is open to everyone, so a typed number must never reveal a dealer's
+ * details: only a masked version leaves the server.
+ */
+export async function lookupCustomerAction(
+  rawMobile: string,
+): Promise<SavedDetails | null> {
+  const party = await findSavedParty(normalizeMobile(String(rawMobile)));
+  if (!party) return null;
+  return {
+    name: maskName(party.name),
+    address: maskAddress(party.address),
+    pincode: maskPincode(party.pincode),
+  };
+}
 
 function makeOrderNumber(prefix: string) {
   const now = new Date();
@@ -48,13 +96,23 @@ export async function placeOrderAction(
   _prev: PlaceOrderState,
   formData: FormData,
 ): Promise<PlaceOrderState> {
+  const mobile = normalizeMobile(formData.get("guestMobile")?.toString() ?? "");
+  const useSaved = formData.get("useSaved") === "1";
+  const savedParty = useSaved ? await findSavedParty(mobile) : null;
+  if (useSaved && !savedParty) {
+    return {
+      error: "We could not use your saved details. Please enter them below.",
+      savedUnavailable: mobile,
+    };
+  }
+
   let parsed;
   try {
     parsed = payloadSchema.parse({
-      guestName: formData.get("guestName")?.toString().trim() || "",
-      guestMobile: formData.get("guestMobile")?.toString().trim() || "",
-      guestAddress: formData.get("guestAddress")?.toString().trim() || "",
-      guestPincode: formData.get("guestPincode")?.toString().trim() || "",
+      guestName: savedParty?.name ?? (formData.get("guestName")?.toString().trim() || ""),
+      guestMobile: mobile,
+      guestAddress: savedParty?.fullAddress ?? (formData.get("guestAddress")?.toString().trim() || ""),
+      guestPincode: savedParty?.pincode ?? (formData.get("guestPincode")?.toString().trim() || ""),
       note: formData.get("note")?.toString().trim() || "",
       lines: JSON.parse(formData.get("lines")?.toString() ?? "[]"),
     });
@@ -93,43 +151,65 @@ export async function placeOrderAction(
   const gstAmount = +((subtotal * gstRate) / 100).toFixed(2);
   const total = +(subtotal + gstAmount).toFixed(2);
 
-  const order = await prisma.order.create({
-    data: {
-      orderNumber: makeOrderNumber(prefix),
-      guestName: parsed.guestName,
-      guestMobile: parsed.guestMobile,
-      guestAddress: parsed.guestAddress,
-      guestPincode: parsed.guestPincode,
-      status: "PENDING",
-      subtotal,
-      gstRate,
-      gstAmount,
-      total,
-      totalPieces,
-      customerNote: parsed.note || null,
-      items: {
-        create: parsed.lines.map((l) => {
-          const pieces = Object.values(l.sizeQuantities).reduce(
-            (a, b) => a + b,
-            0,
-          );
-          return {
-            productName: l.productName,
-            unitPrice: l.unitPrice,
-            productId: l.productId,
-            sizeQuantities: l.sizeQuantities,
-            lineTotal: pieces * l.unitPrice,
-            pieces,
-          };
-        }),
-      },
-      statusHistory: {
-        create: {
-          status: "PENDING",
-          note: "Order placed",
+  // One transaction: the order and its party are saved together or not at all
+  const order = await prisma.$transaction(async (tx) => {
+    const partyId = await getOrCreateParty(tx, {
+      name: parsed.guestName,
+      mobile: parsed.guestMobile,
+      address: savedParty?.address ?? parsed.guestAddress,
+      pincode: parsed.guestPincode,
+    });
+    return tx.order.create({
+      data: {
+        orderNumber: makeOrderNumber(prefix),
+        partyId,
+        guestName: parsed.guestName,
+        guestMobile: parsed.guestMobile,
+        guestAddress: parsed.guestAddress,
+        guestPincode: parsed.guestPincode,
+        status: "PENDING",
+        subtotal,
+        gstRate,
+        gstAmount,
+        total,
+        totalPieces,
+        customerNote: parsed.note || null,
+        items: {
+          create: parsed.lines.map((l) => {
+            const pieces = Object.values(l.sizeQuantities).reduce(
+              (a, b) => a + b,
+              0,
+            );
+            return {
+              productName: l.productName,
+              unitPrice: l.unitPrice,
+              productId: l.productId,
+              sizeQuantities: l.sizeQuantities,
+              lineTotal: pieces * l.unitPrice,
+              pieces,
+            };
+          }),
+        },
+        statusHistory: {
+          create: {
+            status: "PENDING",
+            note: "Order placed",
+          },
         },
       },
-    },
+    });
+  });
+
+  revalidateTag("parties", {});
+  after(async () => {
+    try {
+      if (order.partyId && (await fillPartyCity(order.partyId))) {
+        revalidateTag("parties", {});
+      }
+    } catch (err) {
+      // The order is already placed; admin can still add the city by hand
+      console.error("Could not fill party city from pincode", err);
+    }
   });
 
   redirect(`/customer/checkout/success?orderId=${order.id}`);
