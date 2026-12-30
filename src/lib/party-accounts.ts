@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { fetchPincodePlace } from "./pincode";
-import { missingPlace, pickParty } from "./customer-details";
+import { missingPlace, pickParty, releasedMobile } from "./customer-details";
 
 type Db = Prisma.TransactionClient;
 
@@ -31,7 +31,7 @@ async function matchingParties(db: Db, mobile: string): Promise<PartyRow[]> {
   return db.$queryRaw<PartyRow[]>`
     SELECT * FROM (
       SELECT id, mobile, "ownerName", address, city, state, pincode, "isActive", "createdAt",
-             RIGHT(REGEXP_REPLACE(mobile, '[^0-9]', '', 'g'), 10) = ${mobile} AS "isPrimary",
+             RIGHT(REGEXP_REPLACE(SPLIT_PART(mobile, '#', 1), '[^0-9]', '', 'g'), 10) = ${mobile} AS "isPrimary",
              RIGHT(REGEXP_REPLACE(COALESCE("altMobile", ''), '[^0-9]', '', 'g'), 10) = ${mobile} AS "isAlt",
              "deletedAt" IS NOT NULL AS "isDeleted"
       FROM "Party"
@@ -44,10 +44,21 @@ export async function findPartyByMobile(mobile: string, db: Db = prisma) {
   return pickParty(await matchingParties(db, mobile));
 }
 
-/** A different party that already has this as its main number. */
+/** A different party, not deleted, that already has this as its main number. */
 export async function findMobileOwner(db: Db, mobile: string, exceptId?: string) {
   const matches = await matchingParties(db, mobile);
-  return matches.find((p) => p.isPrimary && p.id !== exceptId) ?? null;
+  return matches.find((p) => p.isPrimary && !p.isDeleted && p.id !== exceptId) ?? null;
+}
+
+/** Lets a new party take a number that only deleted parties still hold. */
+export async function releaseDeletedMobiles(tx: Db, mobile: string) {
+  for (const party of await matchingParties(tx, mobile)) {
+    if (!party.isPrimary || !party.isDeleted) continue;
+    await tx.party.update({
+      where: { id: party.id },
+      data: { mobile: releasedMobile(party.mobile, party.id) },
+    });
+  }
 }
 
 export type CustomerDetails = {
@@ -63,6 +74,7 @@ export async function getOrCreateParty(tx: Db, customer: CustomerDetails) {
   const party = await findPartyByMobile(customer.mobile, tx);
 
   if (!party) {
+    await releaseDeletedMobiles(tx, customer.mobile);
     const created = await tx.party.create({
       data: {
         shopName: customer.name,
@@ -76,8 +88,7 @@ export async function getOrCreateParty(tx: Db, customer: CustomerDetails) {
     return created.id;
   }
 
-  const data: Prisma.PartyUpdateInput = missingPlace(party, customer);
-  if (party.isDeleted) data.deletedAt = null;
+  const data = missingPlace(party, customer);
   if (Object.keys(data).length > 0) {
     await tx.party.update({ where: { id: party.id }, data });
   }

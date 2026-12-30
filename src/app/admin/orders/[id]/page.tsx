@@ -1,3 +1,4 @@
+import { partyMobile } from "@/lib/customer-details";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ChevronLeft, Building2, Printer, Pencil } from "lucide-react";
@@ -78,8 +79,9 @@ export default async function AdminOrderDetailPage({
                 {order.party.ownerName !== order.party.shopName && (
                   <p className="text-stone-600">{order.party.ownerName}</p>
                 )}
-                <p className="text-stone-500">{order.party.mobile}</p>
-                {order.party.city && (
+                <p className="text-stone-500">{partyMobile(order.party.mobile)}</p>
+                {/* An order with its own address shows only that one, below */}
+                {!order.guestAddress && order.party.city && (
                   <p className="text-stone-500">
                     {[order.party.city, order.party.state, order.party.pincode]
                       .filter(Boolean)

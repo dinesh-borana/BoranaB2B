@@ -52,9 +52,15 @@ export type PlaceOrderState = {
 
 export type SavedDetails = { name: string; address: string; pincode: string };
 
+export type CustomerLookup = {
+  /** False when there is no party, or the team has deleted it. */
+  hasAccount: boolean;
+  /** Masked details, when the account has everything an order needs. */
+  saved: SavedDetails | null;
+};
+
 /** The party's details, when it has everything an order needs. */
-async function findSavedParty(mobile: string) {
-  const party = await findPartyByMobile(mobile);
+function savedDetails(party: Awaited<ReturnType<typeof findPartyByMobile>>) {
   const address = party?.address?.trim() ?? "";
   const pincode = party?.pincode?.trim() ?? "";
   if (!party || address.length < 3 || !/^\d{6}$/.test(pincode)) return null;
@@ -73,13 +79,16 @@ async function findSavedParty(mobile: string) {
  */
 export async function lookupCustomerAction(
   rawMobile: string,
-): Promise<SavedDetails | null> {
-  const party = await findSavedParty(normalizeMobile(String(rawMobile)));
-  if (!party) return null;
+): Promise<CustomerLookup> {
+  const party = await findPartyByMobile(normalizeMobile(String(rawMobile)));
+  const details = savedDetails(party);
   return {
-    name: maskName(party.name),
-    address: maskAddress(party.address),
-    pincode: maskPincode(party.pincode),
+    hasAccount: party !== null,
+    saved: details && {
+      name: maskName(details.name),
+      address: maskAddress(details.address),
+      pincode: maskPincode(details.pincode),
+    },
   };
 }
 
@@ -98,7 +107,7 @@ export async function placeOrderAction(
 ): Promise<PlaceOrderState> {
   const mobile = normalizeMobile(formData.get("guestMobile")?.toString() ?? "");
   const useSaved = formData.get("useSaved") === "1";
-  const savedParty = useSaved ? await findSavedParty(mobile) : null;
+  const savedParty = useSaved ? savedDetails(await findPartyByMobile(mobile)) : null;
   if (useSaved && !savedParty) {
     return {
       error: "We could not use your saved details. Please enter them below.",

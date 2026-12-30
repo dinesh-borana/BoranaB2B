@@ -1,5 +1,6 @@
 import { Trash2 } from "lucide-react";
 import { prisma } from "@/lib/prisma";
+import { partyMobile } from "@/lib/customer-details";
 import { RecycleBinClient } from "./RecycleBinClient";
 
 export const metadata = { title: "Recycle Bin · Admin" };
@@ -52,7 +53,7 @@ export default async function RecycleBinPage() {
           id: p.id,
           shopName: p.shopName,
           ownerName: p.ownerName,
-          mobile: p.mobile,
+          mobile: partyMobile(p.mobile),
           deletedAt: p.deletedAt!.toISOString(),
         }))}
       />

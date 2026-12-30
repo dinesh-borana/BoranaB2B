@@ -25,17 +25,24 @@ function ActionButtons({
   onRestore,
   onDelete,
 }: {
-  onRestore: () => Promise<void>;
+  onRestore: () => Promise<{ error: string } | undefined | void>;
   onDelete: () => Promise<void>;
 }) {
   const [isPendingRestore, startRestore] = useTransition();
   const [isPendingDelete, startDelete] = useTransition();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [error, setError] = useState("");
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center justify-end gap-2">
+      {error && <p className="w-full text-right text-xs text-rose-600">{error}</p>}
       <button
-        onClick={() => startRestore(onRestore)}
+        onClick={() =>
+          startRestore(async () => {
+            const result = await onRestore();
+            setError(result?.error ?? "");
+          })
+        }
         disabled={isPendingRestore}
         className="flex items-center gap-1.5 rounded-lg border border-admin-800 px-2.5 py-1.5 text-xs font-semibold text-admin-800 hover:bg-admin-50 disabled:opacity-50"
       >

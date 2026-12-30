@@ -8,6 +8,8 @@ import {
   maskPincode,
   pickParty,
   missingPlace,
+  partyMobile,
+  releasedMobile,
 } from "../src/lib/customer-details.ts";
 
 test("the same number in any format is one number", () => {
@@ -35,10 +37,19 @@ test("party choice", () => {
   assert.equal(pickParty([m("alt", false, false), m("main", true, false)]).id, "main");
   assert.equal(pickParty([m("alt", false, false)]).id, "alt");
   assert.equal(pickParty([m("bin", true, true), m("alt", false, false)]).id, "alt");
-  assert.equal(pickParty([m("bin", true, true)]).id, "bin");
+  // A deleted party is never reused
+  assert.equal(pickParty([m("bin", true, true)]), null);
   // An alternate number shared by two parties identifies neither
   assert.equal(pickParty([m("a", false, false), m("b", false, false)]), null);
   assert.equal(pickParty([m("a", false, true)]), null);
+});
+
+test("a deleted party's number can be released and shown again", () => {
+  const released = releasedMobile("+91 98765 43210", "abc123");
+  assert.equal(released, "+91 98765 43210#abc123");
+  assert.equal(partyMobile(released), "+91 98765 43210");
+  assert.equal(releasedMobile(released, "abc123"), released);
+  assert.equal(partyMobile("9876543210"), "9876543210");
 });
 
 test("only blanks are filled and addresses are never mixed", () => {

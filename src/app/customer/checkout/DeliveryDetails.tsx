@@ -54,29 +54,54 @@ export function rememberCustomer(fd: FormData) {
   }
 }
 
+function forgetCustomer() {
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
 /**
  * Rendered only once the cart has loaded in the browser, so it can read this
  * phone's saved details straight away.
  */
 export function DeliveryDetails({ state }: { state: PlaceOrderState }) {
-  const [device] = useState(readDevice);
-  const [form, setForm] = useState<Details>(device);
+  const [device, setDevice] = useState(readDevice);
+  const [form, setForm] = useState<Details>({ ...EMPTY, mobile: device.mobile });
   const [saved, setSaved] = useState<SavedDetails | null>(null);
   const [useSaved, setUseSaved] = useState(true);
-  const [checking, setChecking] = useState(false);
+  const [checking, setChecking] = useState(device.mobile.length === 10);
   const latestMobile = useRef(device.mobile);
 
-  const lookup = useCallback(async (mobile: string) => {
+  // Every number is checked first, this phone's own included: once the team
+  // deletes a party, its old details must not fill in anywhere.
+  const lookup = useCallback(async (mobile: string, own: Details) => {
     const result = await lookupCustomerAction(mobile).catch(() => null);
     // Ignore the answer if the number was changed meanwhile
     if (latestMobile.current !== mobile) return;
-    setSaved(result);
     setChecking(false);
+    if (!result) return;
+
+    const isOwn = mobile === own.mobile;
+    if (isOwn && !result.hasAccount) {
+      forgetCustomer();
+      setDevice(EMPTY);
+      return;
+    }
+    if (isOwn && own.address) {
+      // Never replace what the customer has already started typing
+      setForm((f) => (f.name || f.address || f.pincode ? f : own));
+      return;
+    }
+    setSaved(result.saved);
   }, []);
 
-  // This phone knows only the number: fetch the hidden details for it
+  const started = useRef(false);
   useEffect(() => {
-    if (device.mobile.length === 10 && !device.address) void lookup(device.mobile);
+    if (started.current) return;
+    started.current = true;
+    if (device.mobile.length === 10) void lookup(device.mobile, device);
   }, [device, lookup]);
 
   function changeMobile(raw: string) {
@@ -85,11 +110,6 @@ export function DeliveryDetails({ state }: { state: PlaceOrderState }) {
     latestMobile.current = mobile;
     setSaved(null);
     setChecking(false);
-
-    if (device.address && mobile === device.mobile) {
-      setForm(device);
-      return;
-    }
 
     // Leaving this phone's own number: its details belong to someone else now
     const keep = (key: "name" | "address" | "pincode") =>
@@ -103,10 +123,9 @@ export function DeliveryDetails({ state }: { state: PlaceOrderState }) {
     setForm(next);
 
     if (mobile.length === 10) {
-      // Never replace an address the customer has already started typing
       setUseSaved(!next.name && !next.address && !next.pincode);
       setChecking(true);
-      void lookup(mobile);
+      void lookup(mobile, device);
     }
   }
 

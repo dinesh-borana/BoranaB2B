@@ -7,7 +7,7 @@ import bcrypt from "bcryptjs";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { normalizeMobile } from "@/lib/customer-details";
-import { findMobileOwner, lockMobile } from "@/lib/party-accounts";
+import { findMobileOwner, lockMobile, releaseDeletedMobiles } from "@/lib/party-accounts";
 
 const partySchema = z.object({
   shopName: z.string().min(1).max(200),
@@ -33,11 +33,9 @@ async function checkAdmin() {
 // Returned, not thrown: Next.js hides thrown messages on the live site
 export type PartySaveResult = { error: string } | undefined;
 
-function mobileTakenError(owner: { ownerName: string; mobile: string; isDeleted: boolean }) {
+function mobileTakenError(owner: { ownerName: string; mobile: string }) {
   return {
-    error: owner.isDeleted
-      ? `${owner.mobile} belongs to ${owner.ownerName}, who is in the recycle bin. Restore that party instead.`
-      : `A party with mobile ${owner.mobile} already exists (${owner.ownerName}).`,
+    error: `A party with mobile ${owner.mobile} already exists (${owner.ownerName}).`,
   };
 }
 
@@ -58,6 +56,7 @@ export async function createParty(formData: FormData): Promise<PartySaveResult> 
     await lockMobile(tx, mobileKey);
     const owner = await findMobileOwner(tx, mobileKey);
     if (owner) return mobileTakenError(owner);
+    await releaseDeletedMobiles(tx, mobileKey);
 
     const newParty = await tx.party.create({
       data: {
@@ -123,6 +122,7 @@ export async function updateParty(partyId: string, formData: FormData): Promise<
   if (current && normalizeMobile(current.mobile) !== mobileKey) {
     const owner = await findMobileOwner(prisma, mobileKey, partyId);
     if (owner) return mobileTakenError(owner);
+    await releaseDeletedMobiles(prisma, mobileKey);
   }
 
   await prisma.party.update({

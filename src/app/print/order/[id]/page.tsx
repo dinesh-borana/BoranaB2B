@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { discountLabel } from "@/lib/order-totals";
 import { formatDateTime } from "@/lib/format";
+import { partyMobile } from "@/lib/customer-details";
 import { PrintTrigger } from "./PrintTrigger";
 
 export async function generateMetadata({
@@ -197,7 +198,7 @@ export default async function PrintOrderPage({
                 </div>
               )}
               {(order.guestMobile ?? order.party?.mobile) && (
-                <div style={{ fontSize: 11, color: "#4a3035", marginBottom: 2 }}>Contact: {order.guestMobile ?? order.party?.mobile}</div>
+                <div style={{ fontSize: 11, color: "#4a3035", marginBottom: 2 }}>Contact: {order.guestMobile ?? partyMobile(order.party?.mobile ?? "")}</div>
               )}
               {order.party?.gstin && (
                 <div style={{ fontSize: 11, color: "#4a3035" }}>GSTIN: <span style={{ fontWeight: 600 }}>{order.party.gstin}</span></div>

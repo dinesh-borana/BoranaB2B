@@ -14,7 +14,12 @@ the order. Parties stayed empty and repeat customers retyped everything.
   its main number, one live party with it as alternate number is used.
 - The order keeps the address typed for it. The party is not overwritten; only
   blank address fields are filled.
-- A party in the recycle bin is restored. An inactive party stays inactive.
+- A deleted party is never reused or filled in, not even on the customer's own
+  phone. The next order creates a new party. Restoring the old one is refused
+  while another party has the number. An inactive party stays inactive.
+- `Party.mobile` is unique, so a deleted party gives up its number by storing it
+  as `number#partyId`; it is shown without the suffix and restored the same way.
+- An order shows the address given for that order, in admin and on the print.
 - No login or password is created. Old orders are not changed.
 - Admin "Add / Edit party" refuses a number another party already has.
 

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ChevronLeft, Pencil } from "lucide-react";
 import { formatINR, relativeTime } from "@/lib/format";
 import { getCachedPartyDetail } from "@/lib/data-cache";
+import { partyMobile } from "@/lib/customer-details";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -46,7 +47,7 @@ export default async function AdminPartyDetailPage({
       <Card>
         <CardBody className="grid gap-3 text-sm sm:grid-cols-2">
           <Info label="Owner" value={party.ownerName} />
-          <Info label="Mobile" value={party.mobile} />
+          <Info label="Mobile" value={partyMobile(party.mobile)} />
           {party.altMobile && <Info label="Alt. mobile" value={party.altMobile} />}
           {party.email && <Info label="Email" value={party.email} />}
           <Info label="Address" value={party.address} />

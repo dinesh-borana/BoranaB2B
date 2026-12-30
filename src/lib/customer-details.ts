@@ -28,16 +28,25 @@ export type PartyMatch = {
 };
 
 /**
+ * Party.mobile is unique in the database, deleted parties included. When a new
+ * party takes a deleted one's number, the deleted one keeps it as "number#id".
+ */
+export const releasedMobile = (mobile: string, partyId: string) =>
+  `${partyMobile(mobile)}#${partyId}`;
+
+/** A party's number as people should see it. */
+export const partyMobile = (stored: string) => stored.split("#")[0];
+
+/**
  * Which party a number belongs to: a live party with it as main number, else the
- * only live party with it as alternate number, else a deleted one to restore.
+ * only live party with it as alternate number. Deleted parties never count.
  * `matches` must already be in order of preference.
  */
 export function pickParty<T extends PartyMatch>(matches: T[]): T | null {
   const live = matches.filter((m) => !m.isDeleted);
   const primary = live.find((m) => m.isPrimary);
   if (primary) return primary;
-  if (live.length === 1) return live[0];
-  return matches.find((m) => m.isPrimary) ?? null;
+  return live.length === 1 ? live[0] : null;
 }
 
 type Place = { address: string | null; pincode: string | null };
